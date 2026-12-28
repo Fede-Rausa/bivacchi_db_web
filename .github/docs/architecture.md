@@ -14,6 +14,10 @@ GitHub Pages non è usato: ospita contenuti statici e non esegue un'app
 Python. GitHub è la sorgente per il deploy automatico su Streamlit Community
 Cloud.
 
+Il tema Streamlit è configurato in `.streamlit/config.toml` con palette
+ispirata alla natura, modalità chiara/scura e tipografia serif/sans-serif.
+Il logo vettoriale condiviso è in `assets/`.
+
 ## Segreti
 
 - In locale, conserva `SUPABASE_URL` e la chiave necessaria in
@@ -22,6 +26,11 @@ Cloud.
   **Secrets** dell'app, non nel repository.
 - Accedi ai valori tramite `st.secrets`. Non inserirli nel codice, nei log o
   nei messaggi; non esporre mai una chiave privilegiata al browser.
+- La chiave CARTO per i tile Voyager può essere configurata localmente come
+  `CARTO_API_KEY` in `.env` (ignorato da Git). Poiché i tile vengono richiesti
+  dal browser, questa chiave è visibile nelle richieste della mappa: usa una
+  chiave pubblica con le restrizioni appropriate, mai una credenziale
+  privilegiata.
 - Non chiedere all'utente di incollare segreti in chat: chiedigli di
   configurarli direttamente nel file locale o nella dashboard.
 
@@ -51,13 +60,24 @@ applicate.
 ```text
 app.py
 pages/
-  1_Inserisci_Modifica.py
+  1_Mappa.py
+  2_Explorer_Bivacco.py
+  3_Dati.py
+  4_Inserisci_Modifica.py
+assets/
+  bivacchi-logo.svg
+  bivacchi-mark.svg
 db/
   supabase_client.py
   queries.py
+  filters.py
+  geo.py
+  map_view.py
 requirements.txt
 .streamlit/
+  config.toml
   secrets.toml  # locale, ignorato da Git
+.env  # chiave CartoDB locale, ignorata da Git
 .github/
   copilot-instructions.md
   instructions/

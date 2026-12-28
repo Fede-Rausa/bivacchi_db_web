@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="104" viewBox="0 0 420 104" role="img" aria-labelledby="title description">
+  <title id="title">Bivacchi</title>
+  <desc id="description">Sagoma di un bivacco tra le montagne alpine</desc>
+  <rect x="2" y="2" width="416" height="100" rx="26" fill="#F4F3E9" stroke="#BCCBB8" stroke-width="2"/>
+  <circle cx="54" cy="52" r="39" fill="#E4EBDD"/>
+  <circle cx="75" cy="27" r="7" fill="#D38B3C"/>
+  <path d="M17 70 42 38l17 21 12-15 24 31Z" fill="#78945B"/>
+  <path d="m42 38 8 11-8-3-7 8Z" fill="#F4F3E9"/>
+  <path d="m71 44 8 11-8-3-7 8Z" fill="#F4F3E9"/>
+  <path d="m25 71 17-22 16 22Z" fill="#356B4B"/>
+  <path d="m60 72 16-22 17 22Z" fill="#2D5940"/>
+  <path d="M39 69V58l11-8 12 8v11Z" fill="#D38B3C" stroke="#704C2D" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M37 59 50 49l14 10" fill="none" stroke="#704C2D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="48" y="60" width="6" height="9" rx="1" fill="#F4F3E9"/>
+  <path d="M98 68h1" stroke="#356B4B" stroke-width="2" stroke-linecap="round"/>
+  <text x="116" y="51" fill="#243B2E" font-family="Georgia, serif" font-size="27" font-weight="700" letter-spacing="1.5">BIVACCHI</text>
+  <text x="118" y="73" fill="#58705A" font-family="Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="3.1">ESPLORA LE ALPI</text>
+</svg>

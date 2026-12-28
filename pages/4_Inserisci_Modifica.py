@@ -1,0 +1,479 @@
+"""Pagina protetta per inserire, modificare ed eliminare i dati."""
+
+from __future__ import annotations
+
+import hmac
+import os
+from typing import Any
+
+import streamlit as st
+
+from db import queries
+from db.queries import DatabaseError
+from db.supabase_client import load_local_dotenv
+from db.ui_utils import connection_banner, init_session_state, render_logo
+
+st.set_page_config(page_title="Inserisci / Modifica", page_icon="🛠️", layout="wide")
+render_logo()
+
+AUTH_KEY = "admin_authenticated"
+FLASH_KEY = "admin_flash"
+
+
+def flash(message: str) -> None:
+    """Accoda un messaggio da mostrare dopo il prossimo rerun."""
+    st.session_state[FLASH_KEY] = message
+
+
+def render_flash() -> None:
+    """Mostra e consuma l'eventuale messaggio flash."""
+    message = st.session_state.pop(FLASH_KEY, None)
+    if message:
+        st.success(message)
+
+
+def _admin_password() -> str | None:
+    """Legge la password amministrativa da ``st.secrets`` o dall'ambiente."""
+    load_local_dotenv()
+    try:
+        value = st.secrets.get("ADMIN_PASSWORD")
+    except Exception:
+        value = None
+    if isinstance(value, str) and value:
+        return value
+    return os.environ.get("ADMIN_PASSWORD") or None
+
+
+def require_login() -> bool:
+    """Mostra il form di accesso e sblocca la pagina dopo la verifica."""
+    if st.session_state.get(AUTH_KEY):
+        return True
+
+    password = _admin_password()
+    if not password:
+        st.error(
+            "⚠️ Password amministrativa non configurata: aggiungi "
+            "`ADMIN_PASSWORD` in `.streamlit/secrets.toml` (locale) o nella "
+            "sezione Secrets di Streamlit Community Cloud."
+        )
+        return False
+
+    st.title("🔒 Area riservata")
+    st.caption("Inserisci la password per gestire bivacchi, parcheggi e accessori.")
+    with st.form("login_form"):
+        entered = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Accedi", type="primary")
+    if submitted:
+        if hmac.compare_digest(entered.encode(), password.encode()):
+            st.session_state[AUTH_KEY] = True
+            st.rerun()
+        else:
+            st.error("Password errata.")
+    return False
+
+
+def _show_db_error(exc: Exception) -> None:
+    st.error(f"⚠️ {exc}")
+
+
+# --------------------------------------------------------------------------
+# Bivacchi
+# --------------------------------------------------------------------------
+
+
+def _parcheggi_selector(bivacco_id: int | None) -> None:
+    """Gestisce i collegamenti bivacco-parcheggio per un bivacco esistente."""
+    parcheggi = queries.fetch_parcheggi()
+    if not parcheggi:
+        st.caption("Nessun parcheggio disponibile: creane uno nella scheda Parcheggi.")
+        return
+
+    links = {link["parcheggio_id"]: link for link in queries.fetch_links()}
+    current_links = {
+        pid: link for pid, link in links.items() if link["bivacco_id"] == bivacco_id
+    }
+    options = {p["id"]: p["nome"] for p in parcheggi}
+
+    selected_ids = st.multiselect(
+        "Parcheggi collegati",
+        options=list(options),
+        default=[pid for pid in current_links if pid in options],
+        format_func=lambda pid: options[pid],
+        key=f"bp_select_{bivacco_id}",
+    )
+
+    details: dict[int, dict[str, Any]] = {}
+    for pid in selected_ids:
+        link = current_links.get(pid, {})
+        cols = st.columns(2)
+        details[pid] = {
+            "distanza_km": cols[0].text_input(
+                f"Distanza per {options[pid]} (km)",
+                value="" if link.get("distanza_km") is None else str(link["distanza_km"]),
+                key=f"bp_dist_{bivacco_id}_{pid}",
+            ),
+            "tempo_percorrenza_min": cols[1].text_input(
+                f"Tempo per {options[pid]} (min)",
+                value=""
+                if link.get("tempo_percorrenza_min") is None
+                else str(link["tempo_percorrenza_min"]),
+                key=f"bp_time_{bivacco_id}_{pid}",
+            ),
+        }
+
+    if st.button("💾 Salva collegamenti", key=f"bp_save_{bivacco_id}"):
+        try:
+            queries.set_bivacco_parcheggi(bivacco_id, selected_ids, details)
+            flash("Collegamenti aggiornati.")
+            st.rerun()
+        except (DatabaseError, ValueError) as exc:
+            _show_db_error(exc)
+
+
+def _bivacco_form(existing: dict[str, Any] | None = None) -> None:
+    """Form di creazione/modifica di un bivacco."""
+    is_edit = existing is not None
+    prefix = f"b_{existing['id']}_" if is_edit else "b_new_"
+    current = existing or {}
+
+    with st.form(f"form_bivacco_{prefix}"):
+        nome = st.text_input("Nome *", value=current.get("nome", ""))
+        cols = st.columns(2)
+        lat = cols[0].text_input(
+            "Latitudine *",
+            value="" if current.get("lat") is None else str(current["lat"]),
+            placeholder="es. 46.1234",
+        )
+        lon = cols[1].text_input(
+            "Longitudine *",
+            value="" if current.get("lon") is None else str(current["lon"]),
+            placeholder="es. 10.5678",
+        )
+        cols = st.columns(2)
+        quota = cols[0].text_input(
+            "Quota (m)",
+            value="" if current.get("quota") is None else str(current["quota"]),
+        )
+        stufa = cols[1].checkbox("Stufa presente", value=bool(current.get("stufa_presente")))
+        descrizione = st.text_area("Descrizione", value=current.get("descrizione") or "")
+        link_utile = st.text_input(
+            "Link utile", value=current.get("link_utile") or "", placeholder="https://..."
+        )
+        submitted = st.form_submit_button(
+            "💾 Salva modifiche" if is_edit else "➕ Crea bivacco", type="primary"
+        )
+
+    if submitted:
+        payload = {
+            "nome": nome,
+            "lat": lat,
+            "lon": lon,
+            "quota": quota,
+            "stufa_presente": stufa,
+            "descrizione": descrizione,
+            "link_utile": link_utile,
+        }
+        try:
+            if is_edit:
+                queries.update_bivacco(int(existing["id"]), payload)
+                flash(f"Bivacco “{nome}” aggiornato.")
+            else:
+                queries.create_bivacco(payload)
+                flash(f"Bivacco “{nome}” creato.")
+            st.rerun()
+        except (DatabaseError, ValueError) as exc:
+            _show_db_error(exc)
+
+
+def render_bivacchi_tab() -> None:
+    st.subheader("Bivacchi")
+    bivacchi = queries.fetch_bivacchi()
+
+    with st.expander("➕ Nuovo bivacco", expanded=not bivacchi):
+        _bivacco_form()
+
+    if not bivacchi:
+        st.info("Nessun bivacco presente.")
+        return
+
+    labels = {b["id"]: f"{b['nome']} (id {b['id']})" for b in bivacchi}
+    selected_id = st.selectbox(
+        "Seleziona un bivacco da modificare",
+        options=list(labels),
+        format_func=lambda bid: labels[bid],
+        key="admin_bivacco_select",
+    )
+    bivacco = next(b for b in bivacchi if b["id"] == selected_id)
+
+    _bivacco_form(bivacco)
+    _parcheggi_selector(int(selected_id))
+
+    with st.expander("🗑️ Elimina bivacco"):
+        st.warning(
+            "L'eliminazione rimuove anche gli accessori e i collegamenti "
+            "associati. L'operazione non è reversibile."
+        )
+        confirm = st.text_input(
+            f"Scrivi il nome “{bivacco['nome']}” per confermare",
+            key=f"del_b_{selected_id}",
+        )
+        if st.button("Elimina definitivamente", key=f"del_btn_b_{selected_id}"):
+            if confirm.strip() == bivacco["nome"]:
+                try:
+                    queries.delete_bivacco(int(selected_id))
+                    flash("Bivacco eliminato.")
+                    st.rerun()
+                except DatabaseError as exc:
+                    _show_db_error(exc)
+            else:
+                st.error("Il nome inserito non coincide: eliminazione annullata.")
+
+
+# --------------------------------------------------------------------------
+# Parcheggi
+# --------------------------------------------------------------------------
+
+
+def _parcheggio_form(existing: dict[str, Any] | None = None) -> None:
+    is_edit = existing is not None
+    prefix = f"p_{existing['id']}_" if is_edit else "p_new_"
+    current = existing or {}
+
+    with st.form(f"form_parcheggio_{prefix}"):
+        nome = st.text_input("Nome *", value=current.get("nome", ""))
+        cols = st.columns(2)
+        lat = cols[0].text_input(
+            "Latitudine *",
+            value="" if current.get("lat") is None else str(current["lat"]),
+            placeholder="es. 46.1234",
+        )
+        lon = cols[1].text_input(
+            "Longitudine *",
+            value="" if current.get("lon") is None else str(current["lon"]),
+            placeholder="es. 10.5678",
+        )
+        posti = st.text_input(
+            "Posti auto",
+            value="" if current.get("posti_auto") is None else str(current["posti_auto"]),
+        )
+        descrizione = st.text_area("Descrizione", value=current.get("descrizione") or "")
+        submitted = st.form_submit_button(
+            "💾 Salva modifiche" if is_edit else "➕ Crea parcheggio", type="primary"
+        )
+
+    if submitted:
+        payload = {
+            "nome": nome,
+            "lat": lat,
+            "lon": lon,
+            "posti_auto": posti,
+            "descrizione": descrizione,
+        }
+        try:
+            if is_edit:
+                queries.update_parcheggio(int(existing["id"]), payload)
+                flash(f"Parcheggio “{nome}” aggiornato.")
+            else:
+                queries.create_parcheggio(payload)
+                flash(f"Parcheggio “{nome}” creato.")
+            st.rerun()
+        except (DatabaseError, ValueError) as exc:
+            _show_db_error(exc)
+
+
+def render_parcheggi_tab() -> None:
+    st.subheader("Parcheggi")
+    parcheggi = queries.fetch_parcheggi()
+
+    with st.expander("➕ Nuovo parcheggio", expanded=not parcheggi):
+        _parcheggio_form()
+
+    if not parcheggi:
+        st.info("Nessun parcheggio presente.")
+        return
+
+    labels = {p["id"]: f"{p['nome']} (id {p['id']})" for p in parcheggi}
+    selected_id = st.selectbox(
+        "Seleziona un parcheggio da modificare",
+        options=list(labels),
+        format_func=lambda pid: labels[pid],
+        key="admin_parcheggio_select",
+    )
+    parcheggio = next(p for p in parcheggi if p["id"] == selected_id)
+
+    _parcheggio_form(parcheggio)
+
+    with st.expander("🗑️ Elimina parcheggio"):
+        st.warning(
+            "L'eliminazione rimuove anche i collegamenti con i bivacchi. "
+            "L'operazione non è reversibile."
+        )
+        confirm = st.text_input(
+            f"Scrivi il nome “{parcheggio['nome']}” per confermare",
+            key=f"del_p_{selected_id}",
+        )
+        if st.button("Elimina definitivamente", key=f"del_btn_p_{selected_id}"):
+            if confirm.strip() == parcheggio["nome"]:
+                try:
+                    queries.delete_parcheggio(int(selected_id))
+                    flash("Parcheggio eliminato.")
+                    st.rerun()
+                except DatabaseError as exc:
+                    _show_db_error(exc)
+            else:
+                st.error("Il nome inserito non coincide: eliminazione annullata.")
+
+
+# --------------------------------------------------------------------------
+# Accessori
+# --------------------------------------------------------------------------
+
+
+def render_oggetti_tab() -> None:
+    st.subheader("Accessori")
+    bivacchi = queries.fetch_bivacchi()
+    if not bivacchi:
+        st.info("Crea prima un bivacco per poter aggiungere accessori.")
+        return
+
+    labels = {b["id"]: f"{b['nome']} (id {b['id']})" for b in bivacchi}
+    bivacco_id = st.selectbox(
+        "Bivacco",
+        options=list(labels),
+        format_func=lambda bid: labels[bid],
+        key="admin_oggetto_bivacco",
+    )
+
+    oggetti = queries.oggetti_of_bivacco(int(bivacco_id))
+    if oggetti:
+        st.dataframe(
+            [
+                {
+                    "Nome": o["nome"],
+                    "Quantità": o.get("quantita"),
+                    "Categoria": o.get("categoria") or "—",
+                    "Note": o.get("note") or "—",
+                }
+                for o in oggetti
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+    else:
+        st.caption("Nessun accessorio registrato per questo bivacco.")
+
+    with st.form(f"form_oggetto_new_{bivacco_id}"):
+        st.markdown("**Aggiungi un accessorio**")
+        cols = st.columns(2)
+        nome = cols[0].text_input("Nome *")
+        quantita = cols[1].text_input("Quantità", value="1")
+        categoria = st.text_input("Categoria", placeholder="es. attrezzatura, cibo")
+        note = st.text_area("Note")
+        submitted = st.form_submit_button("➕ Aggiungi accessorio", type="primary")
+    if submitted:
+        try:
+            queries.create_oggetto(
+                {
+                    "bivacco_id": bivacco_id,
+                    "nome": nome,
+                    "quantita": quantita,
+                    "categoria": categoria,
+                    "note": note,
+                }
+            )
+            flash(f"Accessorio “{nome}” aggiunto.")
+            st.rerun()
+        except (DatabaseError, ValueError) as exc:
+            _show_db_error(exc)
+
+    if oggetti:
+        st.markdown("**Modifica o elimina un accessorio**")
+        oggetto_labels = {o["id"]: f"{o['nome']} (id {o['id']})" for o in oggetti}
+        oggetto_id = st.selectbox(
+            "Accessorio",
+            options=list(oggetto_labels),
+            format_func=lambda oid: oggetto_labels[oid],
+            key=f"admin_oggetto_select_{bivacco_id}",
+        )
+        oggetto = next(o for o in oggetti if o["id"] == oggetto_id)
+
+        with st.form(f"form_oggetto_edit_{oggetto_id}"):
+            cols = st.columns(2)
+            edit_nome = cols[0].text_input("Nome *", value=oggetto["nome"])
+            edit_quantita = cols[1].text_input(
+                "Quantità",
+                value="" if oggetto.get("quantita") is None else str(oggetto["quantita"]),
+            )
+            edit_categoria = st.text_input(
+                "Categoria", value=oggetto.get("categoria") or ""
+            )
+            edit_note = st.text_area("Note", value=oggetto.get("note") or "")
+            saved = st.form_submit_button("💾 Salva modifiche")
+        if saved:
+            try:
+                queries.update_oggetto(
+                    int(oggetto_id),
+                    {
+                        "bivacco_id": bivacco_id,
+                        "nome": edit_nome,
+                        "quantita": edit_quantita,
+                        "categoria": edit_categoria,
+                        "note": edit_note,
+                    },
+                )
+                flash("Accessorio aggiornato.")
+                st.rerun()
+            except (DatabaseError, ValueError) as exc:
+                _show_db_error(exc)
+
+        confirm = st.text_input(
+            f"Scrivi il nome “{oggetto['nome']}” per confermare l'eliminazione",
+            key=f"del_o_{oggetto_id}",
+        )
+        if st.button("🗑️ Elimina accessorio", key=f"del_btn_o_{oggetto_id}"):
+            if confirm.strip() == oggetto["nome"]:
+                try:
+                    queries.delete_oggetto(int(oggetto_id))
+                    flash("Accessorio eliminato.")
+                    st.rerun()
+                except DatabaseError as exc:
+                    _show_db_error(exc)
+            else:
+                st.error("Il nome inserito non coincide: eliminazione annullata.")
+
+
+# --------------------------------------------------------------------------
+# Entry point
+# --------------------------------------------------------------------------
+
+
+def main() -> None:
+    init_session_state({AUTH_KEY: False, FLASH_KEY: None})
+
+    if not require_login():
+        return
+
+    st.title("🛠️ Inserisci / Modifica")
+    st.caption("Gestione di bivacchi, parcheggi e accessori.")
+    render_flash()
+
+    if st.sidebar.button("Esci"):
+        st.session_state[AUTH_KEY] = False
+        st.rerun()
+
+    if not connection_banner():
+        return
+
+    tabs = st.tabs(["🏔️ Bivacchi", "🅿️ Parcheggi", "🎒 Accessori"])
+    try:
+        with tabs[0]:
+            render_bivacchi_tab()
+        with tabs[1]:
+            render_parcheggi_tab()
+        with tabs[2]:
+            render_oggetti_tab()
+    except DatabaseError as exc:
+        _show_db_error(exc)
+
+
+main()

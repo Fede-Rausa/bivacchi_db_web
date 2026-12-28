@@ -1,0 +1,161 @@
+"""Filtri dinamici condivisi tra le pagine pubblica e mappa."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pandas as pd
+import streamlit as st
+
+from db import queries
+
+
+def fetch_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Ritorna i DataFrame di bivacchi e parcheggi letti dal database."""
+    return pd.DataFrame(queries.fetch_bivacchi()), pd.DataFrame(queries.fetch_parcheggi())
+
+
+def filter_bivacchi(
+    bivacchi: pd.DataFrame,
+    *,
+    search: str = "",
+    stufa_only: bool = False,
+    quota_range: tuple[int, int] | None = None,
+    categorie: list[str] | None = None,
+    oggetti_search: str = "",
+    filter_objects: bool = False,
+) -> pd.DataFrame:
+    """Applica filtri testuali, stufa, quota e accessori ai bivacchi."""
+    if bivacchi.empty:
+        return bivacchi
+
+    result = bivacchi.copy()
+
+    if search:
+        result = result[
+            result["nome"].str.lower().str.contains(search.lower(), na=False)
+        ]
+
+    if stufa_only:
+        result = result[result["stufa_presente"].fillna(False).astype(bool)]
+
+    if quota_range is not None:
+        quotas = pd.to_numeric(result["quota"], errors="coerce")
+        within_range = quotas.between(*quota_range)
+        known_quotas = quotas.dropna()
+        if (
+            not known_quotas.empty
+            and quota_range[0] <= known_quotas.min()
+            and quota_range[1] >= known_quotas.max()
+        ):
+            within_range |= quotas.isna()
+        result = result[within_range]
+
+    if filter_objects:
+        oggetti = pd.DataFrame(queries.fetch_oggetti())
+        if oggetti.empty:
+            return result.iloc[0:0]
+        if categorie:
+            oggetti = oggetti[
+                oggetti["categoria"].fillna("").str.lower().isin(
+                    [c.lower() for c in categorie]
+                )
+            ]
+        if oggetti_search:
+            oggetti = oggetti[
+                oggetti["nome"].str.lower().str.contains(oggetti_search.lower(), na=False)
+            ]
+        ids = set(oggetti["bivacco_id"].unique())
+        result = result[result["id"].isin(ids)]
+
+    return result.reset_index(drop=True)
+
+
+def filter_parcheggi(parcheggi: pd.DataFrame, search: str = "") -> pd.DataFrame:
+    """Filtra i parcheggi per nome."""
+    if parcheggi.empty or not search:
+        return parcheggi
+    return parcheggi[
+        parcheggi["nome"].str.lower().str.contains(search.lower(), na=False)
+    ].reset_index(drop=True)
+
+
+def oggetti_categories() -> list[str]:
+    """Ritorna le categorie distinte degli accessori presenti."""
+    oggetti = pd.DataFrame(queries.fetch_oggetti())
+    if oggetti.empty or "categoria" not in oggetti:
+        return []
+    return sorted(
+        {str(c).strip() for c in oggetti["categoria"].dropna() if str(c).strip()},
+        key=str.lower,
+    )
+
+
+def render_sidebar_filters(
+    bivacchi: pd.DataFrame, parcheggi: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Rende i filtri dinamici in sidebar e ritorna i dati filtrati."""
+    st.sidebar.header("🔍 Filtri")
+    search = st.sidebar.text_input("Cerca per nome", placeholder="es. Ferrario").strip()
+    stufa_only = st.sidebar.checkbox("Solo bivacchi con stufa")
+    show_parking = st.sidebar.toggle(
+        "Mostra parcheggi sulla mappa",
+        value=False,
+        help="Disattivalo per visualizzare solo i marker dei bivacchi.",
+    )
+
+    quota_range: tuple[int, int] | None = None
+    if not bivacchi.empty and "quota" in bivacchi:
+        quotas = pd.to_numeric(bivacchi["quota"], errors="coerce").dropna()
+        if not quotas.empty:
+            lo, hi = int(quotas.min()), int(quotas.max())
+            quota_range = st.sidebar.slider(
+                "Intervallo quota (m)",
+                min_value=lo,
+                max_value=max(hi, lo + 1),
+                value=(lo, hi),
+            )
+
+    st.sidebar.divider()
+    filter_objects = st.sidebar.toggle(
+        "Filtra per accessori",
+        value=False,
+        help="Mostra solo i bivacchi con gli accessori selezionati",
+    )
+    categorie: list[str] = []
+    oggetti_search = ""
+    if filter_objects:
+        categorie = st.sidebar.multiselect(
+            "Categorie accessori", options=oggetti_categories()
+        )
+        oggetti_search = st.sidebar.text_input(
+            "Cerca accessorio", placeholder="es. pentola, accetta"
+        ).strip()
+
+    filtered_bivacchi = filter_bivacchi(
+        bivacchi,
+        search=search,
+        stufa_only=stufa_only,
+        quota_range=quota_range,
+        categorie=categorie,
+        oggetti_search=oggetti_search,
+        filter_objects=filter_objects,
+    )
+    filtered_parcheggi = filter_parcheggi(parcheggi, search)
+    if not show_parking:
+        filtered_parcheggi = filtered_parcheggi.iloc[0:0].copy()
+
+    st.sidebar.caption(
+        f"Visibili sulla mappa: {len(filtered_bivacchi)} bivacchi, "
+        f"{len(filtered_parcheggi)} parcheggi"
+    )
+    state = {
+        "search": search,
+        "stufa_only": stufa_only,
+        "quota_range": quota_range,
+        "filter_objects": filter_objects,
+        "categorie": categorie,
+        "oggetti_search": oggetti_search,
+        "show_parking": show_parking,
+    }
+    return filtered_bivacchi, filtered_parcheggi, state

@@ -3,7 +3,7 @@
 ## Progetto
 
 Dashboard multipagina con **Streamlit** e **Supabase/PostgreSQL** per
-consultare e gestire bivacchi, parcheggi e oggetti. Hosting previsto:
+consultare e gestire bivacchi, parcheggi e accessori. Hosting previsto:
 Streamlit Community Cloud; GitHub Pages non esegue app Streamlit.
 
 ## Regole sempre valide
