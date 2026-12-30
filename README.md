@@ -75,7 +75,7 @@ come provider alternativi.
 L'app si aspetta le tabelle `bivacchi`, `parcheggi`, `oggetti` e
 `bivacco_parcheggio`. Lo schema e il DDL di riferimento sono documentati in
 [`DDL_schema.md`](./DDL_schema.md) e
-[`.github/docs/database-schema.md`](./.github/docs/database-schema.md).
+[ `.github/docs/database-schema.md`](./.github/docs/database-schema.md).
 L'app non crea né modifica automaticamente lo schema del progetto Supabase.
 
 ## Test
