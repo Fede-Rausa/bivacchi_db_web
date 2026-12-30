@@ -1,5 +1,6 @@
 # Bivacchi Dashboard
 
+
 Dashboard multipagina realizzata con Streamlit e Supabase per esplorare e
 gestire bivacchi, parcheggi e accessori. Include una mappa interattiva,
 schede dei bivacchi, statistiche e un'area di gestione protetta da password.
