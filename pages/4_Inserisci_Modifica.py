@@ -350,7 +350,7 @@ def render_oggetti_tab() -> None:
             [
                 {
                     "Nome": o["nome"],
-                    "Quantità": o.get("quantita"),
+                    "Quantità": o.get("quantita") if o.get("quantita") is not None else "—",
                     "Categoria": o.get("categoria") or "—",
                     "Note": o.get("note") or "—",
                 }
@@ -366,7 +366,7 @@ def render_oggetti_tab() -> None:
         st.markdown("**Aggiungi un accessorio**")
         cols = st.columns(2)
         nome = cols[0].text_input("Nome *")
-        quantita = cols[1].text_input("Quantità", value="1")
+        quantita = cols[1].text_input("Quantità", value="", placeholder="—")
         categoria = st.text_input("Categoria", placeholder="es. attrezzatura, cibo")
         note = st.text_area("Note")
         submitted = st.form_submit_button("➕ Aggiungi accessorio", type="primary")
@@ -403,6 +403,7 @@ def render_oggetti_tab() -> None:
             edit_quantita = cols[1].text_input(
                 "Quantità",
                 value="" if oggetto.get("quantita") is None else str(oggetto["quantita"]),
+                placeholder="—",
             )
             edit_categoria = st.text_input(
                 "Categoria", value=oggetto.get("categoria") or ""
