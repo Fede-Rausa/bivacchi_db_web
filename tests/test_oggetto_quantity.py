@@ -17,8 +17,8 @@ class OggettoQuantityTests(unittest.TestCase):
     def test_quantity_greater_than_one_is_preserved(self):
         self.assertEqual(normalize_oggetto(self._payload("3"))["quantita"], 3)
 
-    def test_blank_quantity_keeps_default_one(self):
-        self.assertEqual(normalize_oggetto(self._payload(""))["quantita"], 1)
+    def test_blank_quantity_remains_empty(self):
+        self.assertIsNone(normalize_oggetto(self._payload(""))["quantita"])
 
 
 if __name__ == "__main__":
