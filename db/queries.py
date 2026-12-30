@@ -264,10 +264,12 @@ def normalize_oggetto(payload: dict[str, Any]) -> dict[str, Any]:
     if bivacco_id is None:
         raise ValueError("Seleziona il bivacco a cui collegare l'accessorio.")
 
+    quantita = _clean_int(payload.get("quantita"), "Quantità", minimum=0)
+
     return {
         "bivacco_id": bivacco_id,
         "nome": nome,
-        "quantita": _clean_int(payload.get("quantita"), "Quantità", minimum=0) or 1,
+        "quantita": 1 if quantita is None else quantita,
         "categoria": _clean_str(payload.get("categoria")),
         "note": _clean_str(payload.get("note")),
     }
