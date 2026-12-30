@@ -269,7 +269,7 @@ def normalize_oggetto(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "bivacco_id": bivacco_id,
         "nome": nome,
-        "quantita": 1 if quantita is None else quantita,
+        "quantita": quantita,
         "categoria": _clean_str(payload.get("categoria")),
         "note": _clean_str(payload.get("note")),
     }
