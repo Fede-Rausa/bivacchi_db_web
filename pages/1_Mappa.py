@@ -3,20 +3,26 @@
 from __future__ import annotations
 
 import streamlit as st
-from streamlit_folium import st_folium
 
-from db import queries
-from db import sopralluoghi as sopralluoghi_db
-from db.filters import fetch_frames, render_sidebar_filters
-from db.geo import CartoApiKeyError, TILE_PROVIDERS
-from db.map_view import build_map, render_detail, selection_from_click
-from db.queries import DatabaseError
-from db.intro import render_intro
-from db.ui_utils import connection_banner, init_session_state, render_logo
+from db.intro import bootstrap
 
 st.set_page_config(page_title="Mappa", page_icon="🗺️", layout="wide")
+bootstrap()
+
+# Import pesanti solo dopo il bootstrap: il CSS che nasconde l'app deve essere
+# il primo frammento che il browser riceve, altrimenti l'interfaccia si vede
+# disegnarsi sotto la tendina.
+from streamlit_folium import st_folium  # noqa: E402
+
+from db import queries  # noqa: E402
+from db import sopralluoghi as sopralluoghi_db  # noqa: E402
+from db.filters import fetch_frames, render_sidebar_filters  # noqa: E402
+from db.geo import CartoApiKeyError, TILE_PROVIDERS  # noqa: E402
+from db.map_view import build_map, render_detail, selection_from_click  # noqa: E402
+from db.queries import DatabaseError  # noqa: E402
+from db.ui_utils import connection_banner, init_session_state, render_logo  # noqa: E402
+
 render_logo()
-render_intro()
 
 SELECTED_KEY = "selected"
 
