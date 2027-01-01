@@ -33,13 +33,14 @@ class IntroHtmlTest(unittest.TestCase):
 
     def test_lettere_del_nome_con_ritardo_crescente(self) -> None:
         self.assertEqual(self.html.count("<span style="), len(intro._PAROLA))
-        self.assertIn("animation-delay:0.95s", self.html)
-        self.assertIn("animation-delay:1.23s", self.html)
+        self.assertIn("animation-delay:2.10s", self.html)
+        self.assertIn("animation-delay:2.73s", self.html)
 
     def test_svanisce_e_non_blocca_i_click(self) -> None:
         self.assertIn("pointer-events: none", self.html)
         self.assertIn("@keyframes biv-esci", self.html)
-        self.assertLessEqual(intro.DURATA_SECONDI, 2.5)
+        self.assertGreaterEqual(intro.DURATA_SECONDI, 4)
+        self.assertLessEqual(intro.DURATA_SECONDI, 6)
 
     def test_niente_javascript_ne_immagini(self) -> None:
         self.assertNotIn("<script", self.html.lower())
@@ -53,6 +54,9 @@ class IntroHtmlTest(unittest.TestCase):
         self.assertIn('[data-testid="stSidebar"]', self.html)
         self.assertIn('[data-testid="stHeader"]', self.html)
         self.assertIn("@keyframes biv-mostra", self.html)
+        self.assertIn(
+            f"biv-mostra 0s linear {intro.DURATA_SECONDI:g}s", self.html
+        )
 
     def test_rispetta_chi_riduce_le_animazioni(self) -> None:
         self.assertIn("prefers-reduced-motion", self.html)

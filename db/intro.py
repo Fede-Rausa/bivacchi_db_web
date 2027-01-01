@@ -17,11 +17,14 @@ import streamlit as st
 SESSION_KEY = "intro_mostrata"
 
 #: Secondi dopo i quali la tendina ha finito di sparire.
-DURATA_SECONDI = 2.35
+DURATA_SECONDI = 5.4
+
+#: Secondo in cui comincia la dissolvenza finale.
+INIZIO_DISSOLVENZA = 4.5
 
 _PAROLA = "BIVACCHI"
-_INIZIO_LETTERE = 0.95
-_PASSO_LETTERE = 0.04
+_INIZIO_LETTERE = 2.1
+_PASSO_LETTERE = 0.09
 
 _CSS = """
 <style>
@@ -34,14 +37,14 @@ _CSS = """
   justify-content: center;
   background: #FAFAF6;
   pointer-events: none;
-  animation: biv-esci 0.45s ease-in 1.9s forwards;
+  animation: biv-esci 0.9s ease-in __DISSOLVENZA__s forwards;
 }
 .biv-intro__stage {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  animation: biv-ingrandisci 0.5s ease-in 1.85s forwards;
+  animation: biv-ingrandisci 1s ease-in __DISSOLVENZA__s forwards;
 }
 .biv-intro__mark {
   width: clamp(150px, 18vw, 210px);
@@ -61,7 +64,7 @@ _CSS = """
 .biv-intro__word span {
   display: inline-block;
   opacity: 0;
-  animation: biv-su 0.38s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation: biv-su 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 .biv-intro__tagline {
   font-family: Arial, sans-serif;
@@ -70,14 +73,14 @@ _CSS = """
   letter-spacing: 3.4px;
   color: #58705A;
   opacity: 0;
-  animation: biv-appari 0.4s ease-out 1.35s both;
+  animation: biv-appari 0.85s ease-out 3s both;
 }
 /* La barra laterale e l'intestazione restano nascoste finche' l'intro non ha
    finito: cosi' la tendina copre davvero tutto e non si vede l'app a meta'. */
 [data-testid="stSidebar"],
 [data-testid="stHeader"] {
   visibility: hidden;
-  animation: biv-mostra 0s linear 2.35s forwards;
+  animation: biv-mostra 0s linear __DURATA__s forwards;
 }
 .biv-el {
   transform-box: fill-box;
@@ -85,24 +88,24 @@ _CSS = """
   opacity: 0;
   animation-fill-mode: both;
 }
-.biv-el--sfondo { animation: biv-pop 0.34s ease-out 0s both; }
-.biv-el--sole { animation: biv-scendi 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.16s both; }
-.biv-el--montagne { animation: biv-sali 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) 0.3s both; }
-.biv-el--neve { animation: biv-appari 0.34s ease-out 0.58s both; }
-.biv-el--neve2 { animation-delay: 0.66s; }
-.biv-el--davanti1 { animation: biv-sali 0.46s cubic-bezier(0.2, 0.8, 0.3, 1) 0.44s both; }
-.biv-el--davanti2 { animation: biv-sali 0.46s cubic-bezier(0.2, 0.8, 0.3, 1) 0.54s both; }
+.biv-el--sfondo { animation: biv-pop 0.7s ease-out 0s both; }
+.biv-el--sole { animation: biv-scendi 1s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.35s both; }
+.biv-el--montagne { animation: biv-sali 1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.65s both; }
+.biv-el--neve { animation: biv-appari 0.7s ease-out 1.25s both; }
+.biv-el--neve2 { animation-delay: 1.45s; }
+.biv-el--davanti1 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 0.95s both; }
+.biv-el--davanti2 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 1.2s both; }
 .biv-el--baita {
   transform-origin: 50% 100%;
-  animation: biv-pop-basso 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.7s both;
+  animation: biv-pop-basso 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.55s both;
 }
 .biv-el--tetto {
   opacity: 1;
   stroke-dasharray: 60;
   stroke-dashoffset: 60;
-  animation: biv-disegna 0.34s ease-out 0.86s both;
+  animation: biv-disegna 0.75s ease-out 1.9s both;
 }
-.biv-el--porta { animation: biv-pop 0.26s ease-out 1s both; }
+.biv-el--porta { animation: biv-pop 0.55s ease-out 2.25s both; }
 @keyframes biv-pop {
   from { opacity: 0; transform: scale(0.6); }
   to { opacity: 1; transform: scale(1); }
@@ -172,8 +175,11 @@ def _lettere() -> str:
 
 def intro_html() -> str:
     """Restituisce l'HTML e il CSS dell'intro animata (nessun JavaScript)."""
+    css = _CSS.replace("__DISSOLVENZA__", f"{INIZIO_DISSOLVENZA:g}").replace(
+        "__DURATA__", f"{DURATA_SECONDI:g}"
+    )
     return (
-        _CSS
+        css
         + '<div class="biv-intro" aria-hidden="true">'
         + '<div class="biv-intro__stage">'
         + _MARK
