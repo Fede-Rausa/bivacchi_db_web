@@ -22,6 +22,7 @@ erDiagram
         double lat
         double lon
         int quota
+        int posti_letto
         text descrizione
         boolean stufa_presente
         text link_utile
@@ -78,6 +79,9 @@ erDiagram
   a un solo bivacco.
 - `stufa_presente` resta un booleano su `bivacchi` per consentire filtri
   semplici.
+- `posti_letto` è un intero nullable su `bivacchi` (vincolo `>= 0` quando
+  presente): è un attributo del bivacco. Gli accessori della tabella `oggetti`
+  chiamati «Posti letto» sono una cosa separata e restano invariati.
 - Le coordinate sono colonne `double precision` (`lat` e `lon`); non
   introdurre PostGIS senza richiesta esplicita.
 - Per `bivacchi`, `nome`, `lat` e `lon` sono obbligatori. Gli altri campi
@@ -92,6 +96,7 @@ create table bivacchi (
   lat double precision not null check (lat between -90 and 90),
   lon double precision not null check (lon between -180 and 180),
   quota integer,
+  posti_letto integer check (posti_letto is null or posti_letto >= 0),
   descrizione text,
   stufa_presente boolean default false,
   link_utile text,
@@ -176,7 +181,8 @@ create index idx_sopralluogo_utenti_utente on sopralluogo_utenti (utente_id);
 ```
 
 Le migrazioni sono in `supabase/migrations/` (`0001_schema_iniziale.sql` per lo
-schema esistente, `0002_sopralluoghi.sql` per queste tre tabelle).
+schema esistente, `0002_sopralluoghi.sql` per queste tre tabelle,
+`0003_posti_letto.sql` per la colonna `bivacchi.posti_letto`).
 
 ## Sicurezza e RLS
 

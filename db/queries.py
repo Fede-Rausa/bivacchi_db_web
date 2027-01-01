@@ -231,6 +231,9 @@ def normalize_bivacco(payload: dict[str, Any]) -> dict[str, Any]:
         "lat": lat,
         "lon": lon,
         "quota": _clean_int(payload.get("quota"), "Quota"),
+        "posti_letto": _clean_int(
+            payload.get("posti_letto"), "Posti letto", minimum=0
+        ),
         "descrizione": _clean_str(payload.get("descrizione")),
         "stufa_presente": bool(payload.get("stufa_presente")),
         "link_utile": _clean_str(payload.get("link_utile")),

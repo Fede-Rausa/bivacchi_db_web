@@ -70,6 +70,16 @@ def format_quota(quota: Any) -> str:
         return str(quota)
 
 
+def format_posti_letto(posti: Any) -> str:
+    """Render the number of beds, tolerating missing values."""
+    if posti is None or posti == "":
+        return "—"
+    try:
+        return str(int(posti))
+    except (TypeError, ValueError):
+        return str(posti)
+
+
 def to_float(value: Any) -> float | None:
     """Best-effort float conversion used by the detail panels."""
     if value is None or value == "":

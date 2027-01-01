@@ -157,7 +157,15 @@ def _bivacco_form(existing: dict[str, Any] | None = None) -> None:
             "Quota (m)",
             value="" if current.get("quota") is None else str(current["quota"]),
         )
-        stufa = cols[1].checkbox("Stufa presente", value=bool(current.get("stufa_presente")))
+        posti_letto = cols[1].text_input(
+            "Posti letto",
+            value=""
+            if current.get("posti_letto") is None
+            else str(current["posti_letto"]),
+            placeholder="es. 12",
+            help="Numero di posti letto del bivacco: solo un numero, vuoto se non lo sai.",
+        )
+        stufa = st.checkbox("Stufa presente", value=bool(current.get("stufa_presente")))
         descrizione = st.text_area("Descrizione", value=current.get("descrizione") or "")
         link_utile = st.text_input(
             "Link utile", value=current.get("link_utile") or "", placeholder="https://..."
@@ -172,6 +180,7 @@ def _bivacco_form(existing: dict[str, Any] | None = None) -> None:
             "lat": lat,
             "lon": lon,
             "quota": quota,
+            "posti_letto": posti_letto,
             "stufa_presente": stufa,
             "descrizione": descrizione,
             "link_utile": link_utile,
