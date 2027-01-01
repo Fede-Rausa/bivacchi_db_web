@@ -9,10 +9,12 @@ import streamlit as st
 from db import queries
 from db.geo import coordinate_formats
 from db.queries import DatabaseError
+from db.intro import render_intro
 from db.ui_utils import connection_banner, format_quota, init_session_state, render_logo
 
 st.set_page_config(page_title="Dati", page_icon="📊", layout="wide")
 render_logo()
+render_intro()
 
 TABLES = {
     "Bivacchi": "bivacchi",

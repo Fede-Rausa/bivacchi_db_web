@@ -11,10 +11,12 @@ from db.filters import fetch_frames, render_sidebar_filters
 from db.geo import CartoApiKeyError, TILE_PROVIDERS
 from db.map_view import build_map, render_detail, selection_from_click
 from db.queries import DatabaseError
+from db.intro import render_intro
 from db.ui_utils import connection_banner, init_session_state, render_logo
 
 st.set_page_config(page_title="Mappa", page_icon="🗺️", layout="wide")
 render_logo()
+render_intro()
 
 SELECTED_KEY = "selected"
 

@@ -8,10 +8,12 @@ import streamlit as st
 from db import queries
 from db.geo import coordinate_formats
 from db.queries import DatabaseError
+from db.intro import render_intro
 from db.ui_utils import connection_banner, format_posti_letto, format_quota, render_logo
 
 st.set_page_config(page_title="Explorer bivacchi", page_icon="🏕️", layout="wide")
 render_logo()
+render_intro()
 
 
 def _stufa_label(value: object) -> str:

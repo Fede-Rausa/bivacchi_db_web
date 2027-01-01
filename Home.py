@@ -6,6 +6,7 @@ import streamlit as st
 
 from db import queries
 from db.queries import DatabaseError
+from db.intro import render_intro
 from db.ui_utils import connection_banner, render_logo
 
 st.set_page_config(
@@ -15,6 +16,7 @@ st.set_page_config(
     initial_sidebar_state="auto",
 )
 render_logo()
+render_intro()
 
 
 def main() -> None:
