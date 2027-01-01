@@ -5,7 +5,6 @@ from __future__ import annotations
 import streamlit as st
 
 from db.intro import bootstrap
-from db.ultima_pagina import riapri_ultima_pagina
 
 st.set_page_config(
     page_title="Bivacchi Dashboard",
@@ -14,7 +13,6 @@ st.set_page_config(
     initial_sidebar_state="auto",
 )
 bootstrap()
-riapri_ultima_pagina()
 
 # Import pesanti solo dopo il bootstrap: il CSS che nasconde l'app deve essere
 # il primo frammento che il browser riceve, altrimenti l'interfaccia si vede
