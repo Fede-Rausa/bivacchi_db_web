@@ -45,8 +45,18 @@ class IntroHtmlTest(unittest.TestCase):
 
     def test_lettere_del_nome_con_ritardo_crescente(self) -> None:
         self.assertEqual(self.html.count("<span style="), len(intro._PAROLA))
-        self.assertIn("animation-delay:2.10s", self.html)
-        self.assertIn("animation-delay:2.73s", self.html)
+        self.assertIn(f"animation-delay:{intro._INIZIO_LETTERE:.2f}s", self.html)
+        ultima = intro._INIZIO_LETTERE + (len(intro._PAROLA) - 1) * intro._PASSO_LETTERE
+        self.assertIn(f"animation-delay:{ultima:.2f}s", self.html)
+
+    def test_prima_del_video_c_e_una_schermata_bianca(self) -> None:
+        # All'apertura si vede un foglio bianco e vuoto, non pezzi di app: il
+        # video parte mezzo secondo dopo, quando il browser ha finito di
+        # disporre la pagina.
+        inizio = self.html.index(".biv-intro {")
+        regola = self.html[inizio : self.html.index("}", inizio)]
+        self.assertIn("background: #FFFFFF", regola)
+        self.assertIn("biv-el--sfondo { animation: biv-pop 0.7s ease-out 0.5s both; }", self.html)
 
     def test_svanisce_e_non_blocca_i_click(self) -> None:
         self.assertIn("pointer-events: none", self.html)

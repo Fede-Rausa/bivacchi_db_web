@@ -1,10 +1,12 @@
-"""Intro animata all'apertura dell'app.
+"""Intro animata all'apertura dell'app, dopo una schermata bianca pulita.
 
 Il marchio di ``assets/bivacchi-mark.svg`` viene ricostruito qui elemento per
 elemento (sfondo, sole, montagne, neve, montagne in primo piano, baita, tetto,
 porta) cosi' ognuno puo' entrare con la sua animazione e comporre il logo;
 poi arrivano le lettere del nome e la riga "Esplora le Alpi". Dopo circa
-cinque secondi la tendina svanisce e lascia l'app.
+cinque secondi la tendina svanisce e lascia l'app. Prima che il video parta la
+tendina e' un foglio bianco e vuoto: cosi' non si vede nessun pezzo di app
+disegnarsi mentre Streamlit si avvia. Sotto, l'app intanto carica.
 
 Mentre la tendina e' a schermo l'app resta invisibile: :func:`bootstrap` va
 chiamata come prima istruzione Streamlit dopo ``st.set_page_config``, cosi' il
@@ -22,13 +24,13 @@ import streamlit as st
 SESSION_KEY = "intro_mostrata"
 
 #: Secondi dopo i quali la tendina ha finito di sparire.
-DURATA_SECONDI = 5.4
+DURATA_SECONDI = 5.9
 
 #: Secondo in cui comincia la dissolvenza finale.
-INIZIO_DISSOLVENZA = 4.5
+INIZIO_DISSOLVENZA = 5.0
 
 _PAROLA = "BIVACCHI"
-_INIZIO_LETTERE = 2.1
+_INIZIO_LETTERE = 2.6
 _PASSO_LETTERE = 0.09
 
 _CSS = """
@@ -40,7 +42,7 @@ _CSS = """
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #FAFAF6;
+  background: #FFFFFF;
   pointer-events: none;
   visibility: visible;
   animation: biv-esci 0.9s ease-in __DISSOLVENZA__s forwards;
@@ -79,7 +81,7 @@ _CSS = """
   letter-spacing: 3.4px;
   color: #58705A;
   opacity: 0;
-  animation: biv-appari 0.85s ease-out 3s both;
+  animation: biv-appari 0.85s ease-out 3.5s both;
 }
 /* L'app resta invisibile dal primo fotogramma, cosi' non si vede nessuna
    schermata disegnarsi sotto l'intro. La visibilita' si eredita ma un figlio
@@ -105,24 +107,24 @@ _CSS = """
   opacity: 0;
   animation-fill-mode: both;
 }
-.biv-el--sfondo { animation: biv-pop 0.7s ease-out 0s both; }
-.biv-el--sole { animation: biv-scendi 1s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.35s both; }
-.biv-el--montagne { animation: biv-sali 1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.65s both; }
-.biv-el--neve { animation: biv-appari 0.7s ease-out 1.25s both; }
-.biv-el--neve2 { animation-delay: 1.45s; }
-.biv-el--davanti1 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 0.95s both; }
-.biv-el--davanti2 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 1.2s both; }
+.biv-el--sfondo { animation: biv-pop 0.7s ease-out 0.5s both; }
+.biv-el--sole { animation: biv-scendi 1s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.85s both; }
+.biv-el--montagne { animation: biv-sali 1s cubic-bezier(0.2, 0.8, 0.3, 1) 1.15s both; }
+.biv-el--neve { animation: biv-appari 0.7s ease-out 1.75s both; }
+.biv-el--neve2 { animation-delay: 1.95s; }
+.biv-el--davanti1 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 1.45s both; }
+.biv-el--davanti2 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 1.7s both; }
 .biv-el--baita {
   transform-origin: 50% 100%;
-  animation: biv-pop-basso 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1.55s both;
+  animation: biv-pop-basso 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 2.05s both;
 }
 .biv-el--tetto {
   opacity: 1;
   stroke-dasharray: 60;
   stroke-dashoffset: 60;
-  animation: biv-disegna 0.75s ease-out 1.9s both;
+  animation: biv-disegna 0.75s ease-out 2.4s both;
 }
-.biv-el--porta { animation: biv-pop 0.55s ease-out 2.25s both; }
+.biv-el--porta { animation: biv-pop 0.55s ease-out 2.75s both; }
 @keyframes biv-pop {
   from { opacity: 0; transform: scale(0.6); }
   to { opacity: 1; transform: scale(1); }
