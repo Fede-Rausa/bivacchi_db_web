@@ -649,3 +649,7 @@ def _delete(table: str, key: str, value: Any, action: str) -> None:
     except Exception as exc:  # pragma: no cover - network dependent
         raise DatabaseError(f"{action}: {exc}") from exc
     _raise_for_error(getattr(response, "error", None), action)
+
+
+# Nota: la quantita' e il nome dell'accessorio «Posti letto» seguono
+# bivacchi.posti_letto (trigger 0004/0005) e non si modificano da qui.
