@@ -24,6 +24,28 @@ TABLE_SOPRALLUOGO_UTENTI = "sopralluogo_utenti"
 
 CACHE_TTL = 120  # seconds
 
+#: Nome dell'accessorio che rispecchia ``bivacchi.posti_letto``.
+POSTI_LETTO = "Posti letto"
+
+
+def is_posti_letto(nome: str | None) -> bool:
+    """``True`` se l'accessorio e' quello dei posti letto del bivacco."""
+    return (nome or "").strip().casefold() == POSTI_LETTO.casefold()
+
+
+def lock_posti_letto_quantita(
+    data: dict[str, Any], existing: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Lascia invariata la quantita' dell'accessorio «Posti letto».
+
+    Quella quantita' e' lo specchio di ``bivacchi.posti_letto`` (la colonna
+    comanda, l'accessorio segue): si cambia solo dal form del bivacco, cosi'
+    non ci sono due posti dove scrivere lo stesso numero.
+    """
+    if existing and is_posti_letto(existing.get("nome")):
+        data["quantita"] = existing.get("quantita")
+    return data
+
 
 class DatabaseError(RuntimeError):
     """Errore lato database restituito in forma leggibile all'utente."""
@@ -101,6 +123,15 @@ def fetch_oggetti() -> list[dict[str, Any]]:
         .order("nome"),
         "Lettura accessori fallita",
     )
+
+
+def fetch_oggetto_by_id(oggetto_id: int) -> dict[str, Any] | None:
+    """Restituisce un accessorio per id, o ``None`` se non esiste."""
+    rows = _run(
+        get_client().table(TABLE_OGGETTI).select("*").eq("id", oggetto_id).limit(1),
+        "Lettura accessorio fallita",
+    )
+    return rows[0] if rows else None
 
 
 def fetch_bivacco_by_id(bivacco_id: int) -> dict[str, Any] | None:
@@ -402,8 +433,13 @@ def create_oggetto(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def update_oggetto(oggetto_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-    """Aggiorna un accessorio esistente."""
+    """Aggiorna un accessorio esistente.
+
+    Per «Posti letto» cambiano nome, categoria e descrizione; la quantita'
+    resta quella del bivacco (vedi :func:`lock_posti_letto_quantita`).
+    """
     data = normalize_oggetto(payload)
+    data = lock_posti_letto_quantita(data, fetch_oggetto_by_id(oggetto_id))
     rows = _update(
         TABLE_OGGETTI, "id", oggetto_id, data, "Aggiornamento accessorio fallito"
     )

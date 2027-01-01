@@ -383,20 +383,26 @@ def render_oggetti_tab() -> None:
         note = st.text_area("Note")
         submitted = st.form_submit_button("➕ Aggiungi accessorio", type="primary")
     if submitted:
-        try:
-            queries.create_oggetto(
-                {
-                    "bivacco_id": bivacco_id,
-                    "nome": nome,
-                    "quantita": quantita,
-                    "categoria": categoria,
-                    "note": note,
-                }
+        if queries.is_posti_letto(nome):
+            st.warning(
+                "«Posti letto» non si aggiunge da qui: l'accessorio si crea da "
+                "solo quando compili il campo Posti letto nel form del bivacco."
             )
-            flash(f"Accessorio “{nome}” aggiunto.")
-            st.rerun()
-        except (DatabaseError, ValueError) as exc:
-            _show_db_error(exc)
+        else:
+            try:
+                queries.create_oggetto(
+                    {
+                        "bivacco_id": bivacco_id,
+                        "nome": nome,
+                        "quantita": quantita,
+                        "categoria": categoria,
+                        "note": note,
+                    }
+                )
+                flash(f"Accessorio “{nome}” aggiunto.")
+                st.rerun()
+            except (DatabaseError, ValueError) as exc:
+                _show_db_error(exc)
 
     if oggetti:
         st.markdown("**Modifica o elimina un accessorio**")
@@ -409,6 +415,7 @@ def render_oggetti_tab() -> None:
         )
         oggetto = next(o for o in oggetti if o["id"] == oggetto_id)
 
+        posti_letto = queries.is_posti_letto(oggetto["nome"])
         with st.form(f"form_oggetto_edit_{oggetto_id}"):
             cols = st.columns(2)
             edit_nome = cols[0].text_input("Nome *", value=oggetto["nome"])
@@ -416,7 +423,18 @@ def render_oggetti_tab() -> None:
                 "Quantità",
                 value="" if oggetto.get("quantita") is None else str(oggetto["quantita"]),
                 placeholder="—",
+                disabled=posti_letto,
             )
+            if posti_letto:
+                cols[1].caption(
+                    "Il numero si cambia dal form del bivacco, alla voce "
+                    "«Posti letto». Qui puoi modificare la descrizione."
+                )
+                st.caption(
+                    "«Posti letto» è collegato al campo Posti letto del bivacco: "
+                    "se rinomini l'accessorio, il collegamento si interrompe e il "
+                    "numero tornerebbe a crearne uno nuovo."
+                )
             edit_categoria = st.text_input(
                 "Categoria", value=oggetto.get("categoria") or ""
             )
