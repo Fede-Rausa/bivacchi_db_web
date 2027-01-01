@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from db import queries
+from db import sopralluoghi as sopralluoghi_db
 
 
 def fetch_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -92,9 +93,17 @@ def oggetti_categories() -> list[str]:
 
 
 def render_sidebar_filters(
-    bivacchi: pd.DataFrame, parcheggi: pd.DataFrame
+    bivacchi: pd.DataFrame,
+    parcheggi: pd.DataFrame,
+    *,
+    utenti: list[dict[str, Any]] | None = None,
+    riepilogo_sopralluoghi: dict[int, dict[str, Any]] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
-    """Rende i filtri dinamici in sidebar e ritorna i dati filtrati."""
+    """Rende i filtri dinamici in sidebar e ritorna i dati filtrati.
+
+    Quando ``riepilogo_sopralluoghi`` è passato, aggiunge la scelta del
+    partecipante: non nasconde nessun bivacco, serve a colorare i suoi.
+    """
     st.sidebar.header("🔍 Filtri")
     search = st.sidebar.text_input("Cerca per nome", placeholder="es. Ferrario").strip()
     stufa_only = st.sidebar.checkbox("Solo bivacchi con stufa")
@@ -132,6 +141,22 @@ def render_sidebar_filters(
             "Cerca accessorio", placeholder="es. pentola, accetta"
         ).strip()
 
+    partecipante: int | None = None
+    if riepilogo_sopralluoghi is not None:
+        st.sidebar.divider()
+        st.sidebar.markdown("**Sopralluoghi**")
+        nomi_utenti = {int(u["id"]): str(u["nome"]) for u in (utenti or [])}
+        partecipante = st.sidebar.selectbox(
+            "Partecipante",
+            options=[None, *nomi_utenti],
+            format_func=lambda uid: "Tutti" if uid is None else nomi_utenti[uid],
+            key="filtro_partecipante_sopralluogo",
+            help=(
+                "Colora i bivacchi visitati da questa persona con il colore "
+                "del partecipante; gli altri restano come sono."
+            ),
+        )
+
     filtered_bivacchi = filter_bivacchi(
         bivacchi,
         search=search,
@@ -141,6 +166,15 @@ def render_sidebar_filters(
         oggetti_search=oggetti_search,
         filter_objects=filter_objects,
     )
+
+    if riepilogo_sopralluoghi is not None and partecipante is not None:
+        # Il partecipante non nasconde gli altri bivacchi: cambia solo il colore
+        # dei suoi (vedi build_map). Serve solo per il conteggio mostrato sotto.
+        state_partecipante = sopralluoghi_db.bivacchi_visitati(
+            riepilogo_sopralluoghi, partecipante
+        )
+    else:
+        state_partecipante = set()
     filtered_parcheggi = filter_parcheggi(parcheggi, search)
     if not show_parking:
         filtered_parcheggi = filtered_parcheggi.iloc[0:0].copy()
@@ -157,5 +191,7 @@ def render_sidebar_filters(
         "categorie": categorie,
         "oggetti_search": oggetti_search,
         "show_parking": show_parking,
+        "partecipante": partecipante,
+        "bivacchi_partecipante": state_partecipante,
     }
     return filtered_bivacchi, filtered_parcheggi, state

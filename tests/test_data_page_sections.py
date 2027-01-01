@@ -54,7 +54,7 @@ class DataPageSectionTests(unittest.TestCase):
             ) as fetch_links,
         ):
             app = AppTest.from_file(
-                str(PROJECT_ROOT / "app.py"), default_timeout=10
+                str(PROJECT_ROOT / "Home.py"), default_timeout=10
             ).run()
             app.switch_page("pages/3_Dati.py").run(timeout=10)
 

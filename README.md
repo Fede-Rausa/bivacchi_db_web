@@ -7,7 +7,9 @@ schede dei bivacchi, statistiche e un'area di gestione protetta da password.
 
 ## Funzionalità
 
-- **Mappa**: marker distinti per bivacchi e parcheggi, filtri nella sidebar,
+- **Mappa**: marker distinti per bivacchi e parcheggi, colore dei bivacchi
+  secondo la presenza di sopralluoghi (colori modificabili dall'app, filtro per
+  partecipante), filtri nella sidebar,
   provider cartografici selezionabili e dettagli al passaggio del mouse.
   Le linee verso i parcheggi rappresentano solo associazioni registrate e
   mostrano distanza e tempo di percorrenza memorizzati.
@@ -16,7 +18,8 @@ schede dei bivacchi, statistiche e un'area di gestione protetta da password.
 - **Dati**: KPI, grafici, tabelle esportabili in CSV e statistiche descrittive
   di distanze e tempi (minimo, massimo, media e mediana), con boxplot.
 - **Inserisci / Modifica**: gestione protetta di bivacchi, parcheggi,
-  accessori e relativi collegamenti.
+  accessori, sopralluoghi (data, bivacco, partecipanti, note) e relativi
+  collegamenti.
 - Tema ispirato a boschi e montagne e logo vettoriale.
 
 L'interfaccia chiama “accessori” i dati conservati nella tabella Supabase
@@ -72,8 +75,9 @@ come provider alternativi.
 
 ## Database
 
-L'app si aspetta le tabelle `bivacchi`, `parcheggi`, `oggetti` e
-`bivacco_parcheggio`. Lo schema e il DDL di riferimento sono documentati in
+L'app si aspetta le tabelle `bivacchi`, `parcheggi`, `oggetti`,
+`bivacco_parcheggio`, `sopralluoghi`, `utenti` e `sopralluogo_utenti`.
+Le migrazioni SQL sono in `supabase/migrations/`. Lo schema e il DDL di riferimento sono documentati in
 [`DDL_schema.md`](./DDL_schema.md) e
 [ `.github/docs/database-schema.md`](./.github/docs/database-schema.md).
 L'app non crea né modifica automaticamente lo schema del progetto Supabase.

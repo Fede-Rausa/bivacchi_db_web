@@ -6,6 +6,7 @@ import streamlit as st
 from streamlit_folium import st_folium
 
 from db import queries
+from db import sopralluoghi as sopralluoghi_db
 from db.filters import fetch_frames, render_sidebar_filters
 from db.geo import CartoApiKeyError, TILE_PROVIDERS
 from db.map_view import build_map, render_detail, selection_from_click
@@ -41,8 +42,17 @@ def main() -> None:
         for link in parking_links:
             bivacco_id = int(link["bivacco_id"])
             parking_counts[bivacco_id] = parking_counts.get(bivacco_id, 0) + 1
+        utenti = queries.fetch_utenti()
+        riepilogo_sopralluoghi = sopralluoghi_db.riepilogo_per_bivacco(
+            queries.fetch_sopralluoghi(),
+            queries.fetch_sopralluogo_utenti(),
+            utenti,
+        )
         bivacchi_df, parcheggi_df, _state = render_sidebar_filters(
-            bivacchi_df, parcheggi_df
+            bivacchi_df,
+            parcheggi_df,
+            utenti=utenti,
+            riepilogo_sopralluoghi=riepilogo_sopralluoghi,
         )
     except DatabaseError as exc:
         st.error(f"⚠️ {exc}")
@@ -64,6 +74,30 @@ def main() -> None:
         "Provider mappa", options=list(TILE_PROVIDERS), index=0
     )
 
+    st.sidebar.divider()
+    st.sidebar.markdown("**Colori dei sopralluoghi**")
+    colore_con = st.sidebar.color_picker(
+        "Con sopralluogo",
+        "#43a047",
+        key="colore_con_sopralluogo",
+        help="Colore dei bivacchi con almeno un sopralluogo registrato.",
+    )
+    colore_senza = st.sidebar.color_picker(
+        "Senza sopralluogo",
+        "#9e9e9e",
+        key="colore_senza_sopralluogo",
+        help="Colore dei bivacchi senza sopralluoghi.",
+    )
+    colore_partecipante = st.sidebar.color_picker(
+        "Partecipante filtrato",
+        "#1e88e5",
+        key="colore_partecipante",
+        help=(
+            "Colore dei bivacchi visitati dalla persona scelta nel filtro "
+            "«Partecipante»."
+        ),
+    )
+
     with st.spinner("Caricamento mappa…"):
         try:
             map_obj = build_map(
@@ -75,6 +109,11 @@ def main() -> None:
                 parking_counts=parking_counts,
                 parking_links=parking_links,
                 show_associated_parking_links=show_associated_parking_links,
+                riepilogo_sopralluoghi=riepilogo_sopralluoghi,
+                colore_con_sopralluogo=colore_con,
+                colore_senza_sopralluogo=colore_senza,
+                utente_filtrato=_state.get("partecipante"),
+                colore_partecipante=colore_partecipante,
             )
         except CartoApiKeyError as exc:
             st.error(str(exc))
@@ -103,6 +142,24 @@ def main() -> None:
             st.error(f"⚠️ {exc}")
 
     st.divider()
+    con_sopralluogo = len(sopralluoghi_db.bivacchi_visitati(riepilogo_sopralluoghi))
+    totali = len(all_bivacchi)
+    partecipante_scelto = _state.get("partecipante")
+    if partecipante_scelto is not None:
+        visitati_da_lui = len(_state.get("bivacchi_partecipante") or [])
+        st.caption(
+            f"Partecipante scelto: {visitati_da_lui} bivacchi visitati da lui, "
+            "colorati con il colore del partecipante. "
+            f"Gli altri restano come sono: {max(con_sopralluogo - visitati_da_lui, 0)} "
+            "con sopralluogo di qualcun altro e "
+            f"{max(totali - con_sopralluogo, 0)} senza nessun sopralluogo."
+        )
+    else:
+        st.caption(
+            f"Colori: {con_sopralluogo} bivacchi con sopralluogo, "
+            f"{max(totali - con_sopralluogo, 0)} senza. "
+            "I colori si cambiano dalla barra laterale."
+        )
     if not st.session_state.get(SELECTED_KEY):
         st.caption("Seleziona un marker sulla mappa per visualizzare i dettagli qui.")
     st.caption(
