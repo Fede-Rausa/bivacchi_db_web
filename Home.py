@@ -20,7 +20,7 @@ render_logo()
 def main() -> None:
     """Mostra i conteggi sintetici e le sezioni dell'app."""
     st.title("🏔️ Bivacchi Dashboard")
-    st.caption("Mappa e dati di bivacchi, parcheggi e accessori.")
+    st.caption("Mappa e dati di bivacchi, parcheggi, accessori e sopralluoghi.")
 
     if not connection_banner():
         return
@@ -45,7 +45,7 @@ def main() -> None:
         - **1 · Mappa** — mappa interattiva con provider selezionabile e dettagli.
         - **2 · Explorer bivacchi** — ricerca e scheda dettagliata del bivacco.
         - **3 · Dati** — KPI, grafici ed esplorazione delle tabelle.
-        - **4 · Inserisci / Modifica** — area protetta per gestire i dati.
+        - **4 · Inserisci / Modifica** — area protetta per gestire dati e sopralluoghi.
         """
     )
 
