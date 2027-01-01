@@ -9,6 +9,7 @@ from typing import Any
 import folium
 import pandas as pd
 import streamlit as st
+from jinja2 import Template
 
 from db import queries
 from db import sopralluoghi as sopralluoghi_db
@@ -17,6 +18,148 @@ from db.ui_utils import format_posti_letto, format_quota
 
 DEFAULT_CENTER = (46.0, 9.9)
 DEFAULT_ZOOM = 8
+
+#: Stile dei due comandi disegnati sulla mappa: pulsante schermo intero e
+#: indicatore del nord. Grandi abbastanza per il dito su un telefono.
+_CONTROLLI_CSS = """
+.biv-schermo { margin: 10px 10px 6px 0; }
+.biv-schermo__bottone {
+  display: flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 12px;
+  background: #ffffff; color: #24362B;
+  border: 1px solid #D7DFD3; border-radius: 6px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+  font: 600 14px/1 Arial, Helvetica, sans-serif;
+  cursor: pointer;
+}
+.biv-schermo__bottone:hover { background: #EEF2E8; }
+.biv-schermo__bottone:active { background: #DDE6D6; }
+.biv-schermo__icona { font-size: 17px; line-height: 1; }
+.biv-nord {
+  margin: 0 10px 10px 0;
+  padding: 5px 9px;
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  background: rgba(255, 255, 255, 0.94); color: #24362B;
+  border: 1px solid #D7DFD3; border-radius: 6px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
+  font: 700 13px/1 Arial, Helvetica, sans-serif;
+}
+.biv-nord__punta { font-size: 11px; color: #C62828; }
+/* Senza l'API Fullscreen (iPhone) la mappa si allarga dentro il suo riquadro. */
+.leaflet-container.biv-schermo-finto { position: fixed; inset: 0; z-index: 9999; }
+@media (max-width: 520px) {
+  .biv-schermo__bottone { font-size: 13px; padding: 0 10px; }
+}
+"""
+
+_CONTROLLI_JS = """
+{% macro script(this, kwargs) %}
+(function () {
+  var mappa = {{ this._parent.get_name() }};
+  var contenitore = mappa.getContainer();
+  var chiediSchermo = contenitore.requestFullscreen || contenitore.webkitRequestFullscreen
+      || contenitore.mozRequestFullScreen || contenitore.msRequestFullscreen;
+  var lasciaSchermo = document.exitFullscreen || document.webkitExitFullscreen
+      || document.mozCancelFullScreen || document.msExitFullscreen;
+
+  function inSchermoIntero() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement
+        || document.mozFullScreenElement || document.msFullscreenElement);
+  }
+
+  var Schermo = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd: function () {
+      var riquadro = L.DomUtil.create('div', 'biv-schermo');
+      var bottone = L.DomUtil.create('button', 'biv-schermo__bottone', riquadro);
+      bottone.type = 'button';
+      var icona = L.DomUtil.create('span', 'biv-schermo__icona', bottone);
+      var testo = L.DomUtil.create('span', 'biv-schermo__testo', bottone);
+
+      function finto() { return riquadro.classList.contains('biv-schermo--finto'); }
+
+      function disegna() {
+        var attivo = inSchermoIntero() || finto();
+        icona.textContent = attivo ? '\u2715' : '\u26F6';
+        testo.textContent = attivo ? 'Esci' : 'Schermo intero';
+        bottone.title = attivo
+          ? 'Esci dallo schermo intero'
+          : 'Porta la mappa a tutto schermo';
+        bottone.setAttribute('aria-label', bottone.title);
+      }
+
+      function esci() {
+        if (inSchermoIntero() && lasciaSchermo) { lasciaSchermo.call(document); }
+        riquadro.classList.remove('biv-schermo--finto');
+        contenitore.classList.remove('biv-schermo-finto');
+        mappa.invalidateSize();
+        disegna();
+      }
+
+      function attivaFinto() {
+        riquadro.classList.add('biv-schermo--finto');
+        contenitore.classList.add('biv-schermo-finto');
+        mappa.invalidateSize();
+        disegna();
+      }
+
+      L.DomEvent.on(bottone, 'click', function (evento) {
+        L.DomEvent.preventDefault(evento);
+        L.DomEvent.stopPropagation(evento);
+        if (inSchermoIntero() || finto()) { esci(); return; }
+        if (chiediSchermo) {
+          var richiesta = chiediSchermo.call(contenitore);
+          if (richiesta && richiesta.catch) { richiesta.catch(attivaFinto); }
+        } else {
+          attivaFinto();
+        }
+      });
+
+      document.addEventListener('fullscreenchange', function () {
+        mappa.invalidateSize();
+        disegna();
+      });
+      document.addEventListener('webkitfullscreenchange', function () {
+        mappa.invalidateSize();
+        disegna();
+      });
+
+      disegna();
+      return riquadro;
+    }
+  });
+  mappa.addControl(new Schermo());
+
+  var Nord = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd: function () {
+      var riquadro = L.DomUtil.create('div', 'biv-nord');
+      riquadro.title = 'Il nord \u00E8 in alto';
+      riquadro.innerHTML = '<span class="biv-nord__lettera">N</span>'
+        + '<span class="biv-nord__punta">\u25B2</span>';
+      L.DomEvent.disableClickPropagation(riquadro);
+      return riquadro;
+    }
+  });
+  mappa.addControl(new Nord());
+})();
+{% endmacro %}
+"""
+
+
+class _ControlliMappa(folium.MacroElement):
+    """Comandi sulla mappa: schermo intero (con uscita) e indicatore del nord.
+
+    Il pulsante cambia etichetta: «Schermo intero» per entrare, «Esci» per
+    uscire. Sui browser senza API Fullscreen (Safari su iPhone) il pulsante
+    allarga la mappa dentro il suo riquadro invece di restare muto.
+    """
+
+    _template = Template(_CONTROLLI_JS)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._name = "ControlliMappa"
 
 
 def _escape_tooltip_value(value: Any) -> str:
@@ -140,6 +283,16 @@ def build_map(
         control_scale=True,
     )
     add_base_layer(m, provider)
+
+    # Comandi sulla mappa: pulsante schermo intero con uscita esplicita e
+    # indicatore del nord. La mappa dentro la pagina e' gia' larga quanto la
+    # colonna (``use_container_width`` in ``pages/1_Mappa.py``); il pulsante
+    # serve quando si vuole sfruttare anche lo spazio della barra laterale e
+    # dell'intestazione, da PC e da telefono.
+    m.get_root().header.add_child(
+        folium.Element(f"<style>{_CONTROLLI_CSS}</style>")
+    )
+    _ControlliMappa().add_to(m)
 
     if show_associated_parking_links:
         bivacchi_by_id = {int(row["id"]): row for row in bivacchi}
