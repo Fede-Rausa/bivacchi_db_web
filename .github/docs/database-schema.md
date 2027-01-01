@@ -2,6 +2,8 @@
 
 Database: PostgreSQL su Supabase. Le entità sono `bivacchi`, `parcheggi` e
 `oggetti`, con `bivacco_parcheggio` come tabella ponte molti-a-molti.
+I sopralluoghi sono in `sopralluoghi`, con `utenti` e `sopralluogo_utenti` per i
+partecipanti (molti-a-molti).
 
 ## Diagramma ER
 
@@ -10,6 +12,9 @@ erDiagram
     BIVACCHI ||--o{ OGGETTI : contiene
     BIVACCHI ||--o{ BIVACCO_PARCHEGGIO : collegato
     PARCHEGGI ||--o{ BIVACCO_PARCHEGGIO : collegato
+    BIVACCHI ||--o{ SOPRALLUOGHI : visitato
+    SOPRALLUOGHI ||--o{ SOPRALLUOGO_UTENTI : ha
+    UTENTI ||--o{ SOPRALLUOGO_UTENTI : partecipa
 
     BIVACCHI {
         bigint id PK
@@ -45,6 +50,22 @@ erDiagram
         int quantita
         text categoria
         text note
+    }
+    SOPRALLUOGHI {
+        bigint id PK
+        date data
+        bigint bivacco_id FK
+        text note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    UTENTI {
+        bigint id PK
+        text nome
+    }
+    SOPRALLUOGO_UTENTI {
+        bigint sopralluogo_id FK
+        bigint utente_id FK
     }
 ```
 
@@ -121,6 +142,41 @@ create trigger trg_bivacchi_updated_at
 before update on bivacchi
 for each row execute function set_updated_at();
 ```
+
+## Sopralluoghi
+
+Un sopralluogo ha una data, un bivacco e zero o più partecipanti; i partecipanti
+sono righe di `utenti` riusate nel tempo (nome unico). `sopralluogo_utenti` è la
+tabella ponte con chiave primaria `(sopralluogo_id, utente_id)`.
+
+```sql
+create table utenti (
+  id bigint generated always as identity primary key,
+  nome text not null unique
+);
+
+create table sopralluoghi (
+  id bigint generated always as identity primary key,
+  data date not null,
+  bivacco_id bigint not null references bivacchi(id) on delete cascade,
+  note text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table sopralluogo_utenti (
+  sopralluogo_id bigint not null references sopralluoghi(id) on delete cascade,
+  utente_id bigint not null references utenti(id) on delete cascade,
+  primary key (sopralluogo_id, utente_id)
+);
+
+create index idx_sopralluoghi_bivacco on sopralluoghi (bivacco_id);
+create index idx_sopralluoghi_data on sopralluoghi (data desc);
+create index idx_sopralluogo_utenti_utente on sopralluogo_utenti (utente_id);
+```
+
+Le migrazioni sono in `supabase/migrations/` (`0001_schema_iniziale.sql` per lo
+schema esistente, `0002_sopralluoghi.sql` per queste tre tabelle).
 
 ## Sicurezza e RLS
 

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
+from datetime import date
 from typing import Any
 
 import streamlit as st
 
 from db import queries
+from db import sopralluoghi as sopralluoghi_db
 from db.queries import DatabaseError
 from db.supabase_client import load_local_dotenv
 from db.ui_utils import connection_banner, init_session_state, render_logo
@@ -444,6 +447,187 @@ def render_oggetti_tab() -> None:
 
 
 # --------------------------------------------------------------------------
+# Sopralluoghi
+# --------------------------------------------------------------------------
+
+
+def _nomi_extra(testo: str) -> list[str]:
+    """Divide l'elenco libero di nomi inserito nel form."""
+    return [nome.strip() for nome in re.split(r"[,;]", testo) if nome.strip()]
+
+
+def render_sopralluoghi_tab() -> None:
+    st.subheader("Sopralluoghi")
+    bivacchi = queries.fetch_bivacchi()
+    if not bivacchi:
+        st.info("Crea prima un bivacco per poter registrare un sopralluogo.")
+        return
+
+    nomi_utenti = {int(u["id"]): str(u["nome"]) for u in queries.fetch_utenti()}
+    nomi_bivacco = {int(b["id"]): b["nome"] for b in bivacchi}
+    etichette_bivacco = {
+        int(b["id"]): f"{b['nome']} (id {b['id']})" for b in bivacchi
+    }
+
+    with st.form("form_sopralluogo_new"):
+        st.markdown("**Nuovo sopralluogo**")
+        colonne = st.columns(2)
+        data_sopralluogo = colonne[0].date_input("Data *", value=date.today())
+        bivacco_scelto = colonne[1].selectbox(
+            "Bivacco *",
+            options=list(etichette_bivacco),
+            format_func=lambda bid: etichette_bivacco[bid],
+        )
+        partecipanti = st.multiselect(
+            "Partecipanti",
+            options=list(nomi_utenti),
+            format_func=lambda uid: nomi_utenti[uid],
+            placeholder="Scegli i partecipanti",
+            help="I nomi restano salvati e si riusano la volta dopo.",
+        )
+        nuovi_nomi = st.text_input(
+            "Aggiungi partecipanti",
+            placeholder="nomi separati da virgola, es. Gioele, Fede",
+        )
+        note = st.text_area("Note")
+        creato = st.form_submit_button("➕ Registra sopralluogo", type="primary")
+
+    if creato:
+        try:
+            nomi = _nomi_extra(nuovi_nomi)
+            nuovi = queries.ensure_utenti(nomi) if nomi else {}
+            queries.create_sopralluogo(
+                {
+                    "data": data_sopralluogo,
+                    "bivacco_id": bivacco_scelto,
+                    "note": note,
+                    "utente_ids": list(partecipanti) + list(nuovi.values()),
+                }
+            )
+            flash("Sopralluogo registrato.")
+            st.rerun()
+        except (DatabaseError, ValueError) as exc:
+            _show_db_error(exc)
+
+    sopralluoghi = queries.fetch_sopralluoghi()
+    if not sopralluoghi:
+        st.caption("Nessun sopralluogo registrato.")
+        return
+
+    utenti_per_sopralluogo: dict[int, list[str]] = {}
+    for link in queries.fetch_sopralluogo_utenti():
+        utenti_per_sopralluogo.setdefault(int(link["sopralluogo_id"]), []).append(
+            nomi_utenti.get(int(link["utente_id"]), "utente rimosso")
+        )
+
+    st.markdown(f"**Sopralluoghi registrati ({len(sopralluoghi)})**")
+    st.dataframe(
+        [
+            {
+                "Data": sopralluoghi_db.data_italiana(riga["data"]),
+                "Bivacco": nomi_bivacco.get(int(riga["bivacco_id"]), "—"),
+                "Partecipanti": ", ".join(
+                    sorted(utenti_per_sopralluogo.get(int(riga["id"]), []))
+                )
+                or "—",
+                "Note": riga.get("note") or "—",
+            }
+            for riga in sopralluoghi
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+
+    etichette_sopralluogo = {
+        int(riga["id"]): (
+            f"{sopralluoghi_db.data_italiana(riga['data'])} · "
+            f"{nomi_bivacco.get(int(riga['bivacco_id']), '—')} (id {riga['id']})"
+        )
+        for riga in sopralluoghi
+    }
+    scelto = st.selectbox(
+        "Sopralluogo da modificare",
+        options=list(etichette_sopralluogo),
+        format_func=lambda sid: etichette_sopralluogo[sid],
+        key="admin_sopralluogo_select",
+    )
+    corrente = next(riga for riga in sopralluoghi if int(riga["id"]) == int(scelto))
+    nomi_attuali = set(utenti_per_sopralluogo.get(int(scelto), []))
+    partecipanti_attuali = [
+        uid for uid, nome in nomi_utenti.items() if nome in nomi_attuali
+    ]
+
+    with st.form(f"form_sopralluogo_edit_{scelto}"):
+        colonne = st.columns(2)
+        nuova_data = colonne[0].date_input(
+            "Data *",
+            value=date.fromisoformat(str(corrente["data"])[:10]),
+            key=f"sopr_data_{scelto}",
+        )
+        opzioni_bivacco = list(etichette_bivacco)
+        nuovo_bivacco = colonne[1].selectbox(
+            "Bivacco *",
+            options=opzioni_bivacco,
+            index=opzioni_bivacco.index(int(corrente["bivacco_id"])),
+            format_func=lambda bid: etichette_bivacco[bid],
+            key=f"sopr_bivacco_{scelto}",
+        )
+        nuovi_partecipanti = st.multiselect(
+            "Partecipanti",
+            options=list(nomi_utenti),
+            default=partecipanti_attuali,
+            format_func=lambda uid: nomi_utenti[uid],
+            placeholder="Scegli i partecipanti",
+            key=f"sopr_partecipanti_{scelto}",
+        )
+        aggiunti = st.text_input(
+            "Aggiungi partecipanti",
+            placeholder="nomi separati da virgola",
+            key=f"sopr_aggiunti_{scelto}",
+        )
+        nuove_note = st.text_area(
+            "Note", value=corrente.get("note") or "", key=f"sopr_note_{scelto}"
+        )
+        salvato = st.form_submit_button("💾 Salva modifiche")
+    if salvato:
+        try:
+            nomi = _nomi_extra(aggiunti)
+            nuovi = queries.ensure_utenti(nomi) if nomi else {}
+            queries.update_sopralluogo(
+                int(scelto),
+                {
+                    "data": nuova_data,
+                    "bivacco_id": nuovo_bivacco,
+                    "note": nuove_note,
+                    "utente_ids": list(nuovi_partecipanti) + list(nuovi.values()),
+                },
+            )
+            flash("Sopralluogo aggiornato.")
+            st.rerun()
+        except (DatabaseError, ValueError) as exc:
+            _show_db_error(exc)
+
+    with st.expander("🗑️ Elimina sopralluogo"):
+        st.warning(
+            "L'eliminazione toglie il sopralluogo e i suoi partecipanti. "
+            "Gli utenti restano in elenco."
+        )
+        conferma = st.text_input(
+            "Scrivi ELIMINA per confermare", key=f"del_sopr_{scelto}"
+        )
+        if st.button("Elimina sopralluogo", key=f"del_btn_sopr_{scelto}"):
+            if conferma.strip().upper() == "ELIMINA":
+                try:
+                    queries.delete_sopralluogo(int(scelto))
+                    flash("Sopralluogo eliminato.")
+                    st.rerun()
+                except DatabaseError as exc:
+                    _show_db_error(exc)
+            else:
+                st.error("Scrivi ELIMINA per confermare: eliminazione annullata.")
+
+
+# --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
 
@@ -465,7 +649,9 @@ def main() -> None:
     if not connection_banner():
         return
 
-    tabs = st.tabs(["🏔️ Bivacchi", "🅿️ Parcheggi", "🎒 Accessori"])
+    tabs = st.tabs(
+        ["🏔️ Bivacchi", "🅿️ Parcheggi", "🎒 Accessori", "📋 Sopralluoghi"]
+    )
     try:
         with tabs[0]:
             render_bivacchi_tab()
@@ -473,6 +659,8 @@ def main() -> None:
             render_parcheggi_tab()
         with tabs[2]:
             render_oggetti_tab()
+        with tabs[3]:
+            render_sopralluoghi_tab()
     except DatabaseError as exc:
         _show_db_error(exc)
 

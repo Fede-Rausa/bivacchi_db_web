@@ -7,6 +7,7 @@ pubbliche mostrino i dati aggiornati.
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any, Iterable
 
 import streamlit as st
@@ -17,6 +18,9 @@ TABLE_BIVACCHI = "bivacchi"
 TABLE_PARCHEGGI = "parcheggi"
 TABLE_LINKS = "bivacco_parcheggio"
 TABLE_OGGETTI = "oggetti"
+TABLE_UTENTI = "utenti"
+TABLE_SOPRALLUOGHI = "sopralluoghi"
+TABLE_SOPRALLUOGO_UTENTI = "sopralluogo_utenti"
 
 CACHE_TTL = 120  # seconds
 
@@ -407,6 +411,166 @@ def update_oggetto(oggetto_id: int, payload: dict[str, Any]) -> dict[str, Any]:
 def delete_oggetto(oggetto_id: int) -> None:
     """Elimina un accessorio."""
     _delete(TABLE_OGGETTI, "id", oggetto_id, "Eliminazione accessorio fallita")
+    invalidate_caches()
+
+
+# --------------------------------------------------------------------------
+# Sopralluoghi e partecipanti
+# --------------------------------------------------------------------------
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def fetch_utenti() -> list[dict[str, Any]]:
+    """Restituisce gli utenti (partecipanti ai sopralluoghi) ordinati per nome."""
+    return _run(
+        get_client().table(TABLE_UTENTI).select("*").order("nome"),
+        "Lettura utenti fallita",
+    )
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def fetch_sopralluoghi() -> list[dict[str, Any]]:
+    """Restituisce i sopralluoghi, dal piu' recente."""
+    return _run(
+        get_client().table(TABLE_SOPRALLUOGHI)
+        .select("*")
+        .order("data", desc=True)
+        .order("id", desc=True),
+        "Lettura sopralluoghi fallita",
+    )
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def fetch_sopralluogo_utenti() -> list[dict[str, Any]]:
+    """Restituisce i collegamenti sopralluogo-partecipante."""
+    return _run(
+        get_client().table(TABLE_SOPRALLUOGO_UTENTI).select(
+            "sopralluogo_id, utente_id"
+        ),
+        "Lettura partecipanti fallita",
+    )
+
+
+def _clean_date(value: Any) -> str:
+    """Normalizza una data in formato ISO (AAAA-MM-GG)."""
+    if value is None or value == "":
+        raise ValueError("La data del sopralluogo è obbligatoria.")
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    testo = str(value).strip()
+    try:
+        return date.fromisoformat(testo[:10]).isoformat()
+    except ValueError as exc:
+        raise ValueError(
+            f"Data non valida ({value}): usa il formato AAAA-MM-GG."
+        ) from exc
+
+
+def normalize_sopralluogo(payload: dict[str, Any]) -> dict[str, Any]:
+    """Valida e normalizza i campi di un sopralluogo."""
+    bivacco_id = _clean_int(payload.get("bivacco_id"), "Bivacco")
+    if bivacco_id is None:
+        raise ValueError("Seleziona il bivacco del sopralluogo.")
+    return {
+        "data": _clean_date(payload.get("data")),
+        "bivacco_id": bivacco_id,
+        "note": _clean_str(payload.get("note")),
+    }
+
+
+def ensure_utenti(nomi: Iterable[str]) -> dict[str, int]:
+    """Crea gli utenti mancanti e restituisce la mappa nome -> id.
+
+    I nomi sono confrontati senza distinguere maiuscole e minuscole, così
+    "gioele" riusa l'utente "Gioele" invece di crearne un secondo.
+    """
+    esistenti = {str(u["nome"]).strip().lower(): int(u["id"]) for u in fetch_utenti()}
+    mappa: dict[str, int] = {}
+    creato = False
+    for nome in nomi:
+        pulito = _clean_str(nome)
+        if not pulito:
+            continue
+        chiave = pulito.lower()
+        if chiave in esistenti:
+            mappa[pulito] = esistenti[chiave]
+            continue
+        righe = _insert(TABLE_UTENTI, {"nome": pulito}, "Inserimento utente fallito")
+        nuovo_id = int(righe[0]["id"]) if righe else None
+        if nuovo_id is None:
+            raise DatabaseError(
+                f"Inserimento utente fallito: il database non ha restituito l'id di «{pulito}»."
+            )
+        esistenti[chiave] = nuovo_id
+        mappa[pulito] = nuovo_id
+        creato = True
+    if creato:
+        invalidate_caches()
+    return mappa
+
+
+def set_sopralluogo_utenti(sopralluogo_id: int, utente_ids: Iterable[int]) -> None:
+    """Sostituisce i partecipanti di un sopralluogo."""
+    ids = sorted({int(uid) for uid in utente_ids})
+    _delete(
+        TABLE_SOPRALLUOGO_UTENTI,
+        "sopralluogo_id",
+        sopralluogo_id,
+        "Eliminazione partecipanti fallita",
+    )
+    if not ids:
+        invalidate_caches()
+        return
+    righe = [
+        {"sopralluogo_id": int(sopralluogo_id), "utente_id": uid} for uid in ids
+    ]
+    try:
+        get_client().table(TABLE_SOPRALLUOGO_UTENTI).insert(righe).execute()
+    except Exception as exc:  # pragma: no cover - network dependent
+        raise DatabaseError(f"Inserimento partecipanti fallito: {exc}") from exc
+    invalidate_caches()
+
+
+def create_sopralluogo(payload: dict[str, Any]) -> dict[str, Any]:
+    """Inserisce un sopralluogo con i suoi partecipanti."""
+    dati = normalize_sopralluogo(payload)
+    righe = _insert(TABLE_SOPRALLUOGHI, dati, "Inserimento sopralluogo fallito")
+    if not righe:
+        raise DatabaseError(
+            "Inserimento sopralluogo fallito: il database non ha restituito la riga creata."
+        )
+    nuovo = righe[0]
+    partecipanti = payload.get("utente_ids") or []
+    set_sopralluogo_utenti(int(nuovo["id"]), partecipanti)
+    invalidate_caches()
+    return nuovo
+
+
+def update_sopralluogo(sopralluogo_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+    """Aggiorna un sopralluogo e i suoi partecipanti."""
+    dati = normalize_sopralluogo(payload)
+    righe = _update(
+        TABLE_SOPRALLUOGHI,
+        "id",
+        sopralluogo_id,
+        dati,
+        "Aggiornamento sopralluogo fallito",
+    )
+    set_sopralluogo_utenti(sopralluogo_id, payload.get("utente_ids") or [])
+    invalidate_caches()
+    return righe[0] if righe else {}
+
+
+def delete_sopralluogo(sopralluogo_id: int) -> None:
+    """Elimina un sopralluogo (i collegamenti ai partecipanti cadono in cascata)."""
+    _delete(
+        TABLE_SOPRALLUOGHI,
+        "id",
+        sopralluogo_id,
+        "Eliminazione sopralluogo fallita",
+    )
     invalidate_caches()
 
 

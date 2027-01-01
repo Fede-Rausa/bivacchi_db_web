@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from db import queries
+from db import sopralluoghi as sopralluoghi_db
 from db.geo import add_base_layer, coordinate_formats
 from db.ui_utils import format_quota
 
@@ -73,6 +74,22 @@ def _format_link_measure(value: Any, unit: str) -> str:
     return f"{formatted} {unit}"
 
 
+def _scurisci(colore: str, fattore: float = 0.62) -> str:
+    """Scurisce un colore esadecimale, per il bordo del marker."""
+    valore = (colore or "").lstrip("#")
+    if len(valore) != 6:
+        return "#424242"
+    try:
+        rosso, verde, blu = (int(valore[i : i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return "#424242"
+    return "#%02x%02x%02x" % (
+        int(rosso * fattore),
+        int(verde * fattore),
+        int(blu * fattore),
+    )
+
+
 def build_map(
     bivacchi: list[dict[str, Any]],
     parcheggi: list[dict[str, Any]],
@@ -83,10 +100,22 @@ def build_map(
     parking_counts: dict[int, int] | None = None,
     parking_links: list[dict[str, Any]] | None = None,
     show_associated_parking_links: bool = False,
+    riepilogo_sopralluoghi: dict[int, dict[str, Any]] | None = None,
+    colore_con_sopralluogo: str = "#43a047",
+    colore_senza_sopralluogo: str = "#9e9e9e",
+    utente_filtrato: int | None = None,
+    colore_partecipante: str = "#1e88e5",
 ) -> folium.Map:
-    """Costruisce la mappa con il provider scelto e marker per tipo."""
+    """Costruisce la mappa con il provider scelto e marker per tipo.
+
+    I bivacchi con almeno un sopralluogo hanno il colore scelto per "con
+    sopralluogo", gli altri quello per "senza". Quando è scelto un
+    partecipante, i bivacchi visitati da lui prendono il colore del
+    partecipante; la selezione resta rossa.
+    """
     object_counts = object_counts or {}
     parking_counts = parking_counts or {}
+    riepilogo_sopralluoghi = riepilogo_sopralluoghi or {}
     points = [(b["lat"], b["lon"]) for b in bivacchi] + [
         (p["lat"], p["lon"]) for p in parcheggi
     ]
@@ -166,22 +195,33 @@ def build_map(
         stufa = "presente" if row.get("stufa_presente") else "assente"
         num_parcheggi = parking_counts.get(int(row["id"]), 0)
         num_accessori = object_counts.get(int(row["id"]), 0)
+        voce = sopralluoghi_db.voce_bivacco(riepilogo_sopralluoghi, row["id"])
+        testo_sopralluoghi = _escape_tooltip_value(
+            sopralluoghi_db.descrizione_sopralluoghi(voce)
+        )
+        if utente_filtrato is not None and int(utente_filtrato) in voce.get("utenti", set()):
+            colore_marker = colore_partecipante
+        elif voce.get("numero"):
+            colore_marker = colore_con_sopralluogo
+        else:
+            colore_marker = colore_senza_sopralluogo
         popup = folium.Popup(
             f"<b>🏔️ {label}</b><br>"
             f"Quota: {format_quota(row.get('quota'))}<br>"
             f"Stufa: {stufa}<br>"
             f"Parcheggi collegati: {num_parcheggi}<br>"
             f"Accessori: {num_accessori}<br>"
+            f"Sopralluoghi: {testo_sopralluoghi}<br>"
             f"{_escape_tooltip_value(row.get('descrizione') or '')}",
             max_width=320,
         )
         folium.CircleMarker(
             location=[row["lat"], row["lon"]],
             radius=10 if is_sel else 7,
-            color="#1b5e20" if not is_sel else "#d32f2f",
+            color="#d32f2f" if is_sel else _scurisci(colore_marker),
             weight=3 if is_sel else 2,
             fill=True,
-            fill_color="#43a047" if not is_sel else "#ef5350",
+            fill_color="#ef5350" if is_sel else colore_marker,
             fill_opacity=0.85,
             popup=popup,
             tooltip=folium.Tooltip(
@@ -189,7 +229,8 @@ def build_map(
                 f"Quota: {format_quota(row.get('quota'))}<br>"
                 f"Stufa: {stufa}<br>"
                 f"Parcheggi collegati: {num_parcheggi}<br>"
-                f"Accessori: {num_accessori}",
+                f"Accessori: {num_accessori}<br>"
+                f"Sopralluoghi: {testo_sopralluoghi}",
                 sticky=True,
             ),
         ).add_to(m)
