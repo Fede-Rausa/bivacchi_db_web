@@ -14,10 +14,12 @@ from db import queries
 from db import sopralluoghi as sopralluoghi_db
 from db.queries import DatabaseError
 from db.supabase_client import load_local_dotenv
+from db.intro import render_intro
 from db.ui_utils import connection_banner, init_session_state, render_logo
 
 st.set_page_config(page_title="Inserisci / Modifica", page_icon="🛠️", layout="wide")
 render_logo()
+render_intro()
 
 AUTH_KEY = "admin_authenticated"
 FLASH_KEY = "admin_flash"
