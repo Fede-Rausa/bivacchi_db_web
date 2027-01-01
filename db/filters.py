@@ -16,17 +16,45 @@ def fetch_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.DataFrame(queries.fetch_bivacchi()), pd.DataFrame(queries.fetch_parcheggi())
 
 
+def _intervallo_dati(values: pd.Series) -> tuple[int, int] | None:
+    """Estremi interi di una colonna numerica, o ``None`` se non c'e' nessun dato.
+
+    Gli estremi della barra si leggono dai dati, mai scritti a mano: se domani
+    un bivacco ha 50 posti letto, la barra arriva a 50 da sola.
+    """
+    numeri = pd.to_numeric(values, errors="coerce").dropna()
+    if numeri.empty:
+        return None
+    return int(numeri.min()), int(numeri.max())
+
+
+def _range_mask(values: pd.Series, value_range: tuple[int, int]) -> pd.Series:
+    """Maschera di un intervallo a due estremi su una colonna numerica.
+
+    Chi non ha il valore (cella vuota) resta visibile finche' l'intervallo e'
+    quello pieno dei dati: appena il filtro viene ristretto non si puo' dire se
+    rientrerebbe, quindi viene escluso.
+    """
+    numeri = pd.to_numeric(values, errors="coerce")
+    dentro = numeri.between(*value_range)
+    noti = numeri.dropna()
+    if not noti.empty and value_range[0] <= noti.min() and value_range[1] >= noti.max():
+        dentro |= numeri.isna()
+    return dentro
+
+
 def filter_bivacchi(
     bivacchi: pd.DataFrame,
     *,
     search: str = "",
     stufa_only: bool = False,
     quota_range: tuple[int, int] | None = None,
+    posti_letto_range: tuple[int, int] | None = None,
     categorie: list[str] | None = None,
     oggetti_search: str = "",
     filter_objects: bool = False,
 ) -> pd.DataFrame:
-    """Applica filtri testuali, stufa, quota e accessori ai bivacchi."""
+    """Applica filtri testuali, stufa, quota, posti letto e accessori."""
     if bivacchi.empty:
         return bivacchi
 
@@ -40,17 +68,11 @@ def filter_bivacchi(
     if stufa_only:
         result = result[result["stufa_presente"].fillna(False).astype(bool)]
 
-    if quota_range is not None:
-        quotas = pd.to_numeric(result["quota"], errors="coerce")
-        within_range = quotas.between(*quota_range)
-        known_quotas = quotas.dropna()
-        if (
-            not known_quotas.empty
-            and quota_range[0] <= known_quotas.min()
-            and quota_range[1] >= known_quotas.max()
-        ):
-            within_range |= quotas.isna()
-        result = result[within_range]
+    if quota_range is not None and "quota" in result:
+        result = result[_range_mask(result["quota"], quota_range)]
+
+    if posti_letto_range is not None and "posti_letto" in result:
+        result = result[_range_mask(result["posti_letto"], posti_letto_range)]
 
     if filter_objects:
         oggetti = pd.DataFrame(queries.fetch_oggetti())
@@ -115,14 +137,32 @@ def render_sidebar_filters(
 
     quota_range: tuple[int, int] | None = None
     if not bivacchi.empty and "quota" in bivacchi:
-        quotas = pd.to_numeric(bivacchi["quota"], errors="coerce").dropna()
-        if not quotas.empty:
-            lo, hi = int(quotas.min()), int(quotas.max())
+        estremi = _intervallo_dati(bivacchi["quota"])
+        if estremi is not None:
+            lo, hi = estremi
             quota_range = st.sidebar.slider(
                 "Intervallo quota (m)",
                 min_value=lo,
                 max_value=max(hi, lo + 1),
                 value=(lo, hi),
+            )
+
+    posti_letto_range: tuple[int, int] | None = None
+    if not bivacchi.empty and "posti_letto" in bivacchi:
+        estremi = _intervallo_dati(bivacchi["posti_letto"])
+        if estremi is not None:
+            lo, hi = estremi
+            posti_letto_range = st.sidebar.slider(
+                "Intervallo posti letto",
+                min_value=lo,
+                max_value=max(hi, lo + 1),
+                value=(lo, hi),
+                help=(
+                    "Mostra solo i bivacchi con un numero di posti letto "
+                    "compreso nell'intervallo. Finche' l'intervallo resta "
+                    "intero si vedono anche i bivacchi senza il dato; appena "
+                    "lo stringi, quelli senza dato spariscono."
+                ),
             )
 
     st.sidebar.divider()
@@ -162,6 +202,7 @@ def render_sidebar_filters(
         search=search,
         stufa_only=stufa_only,
         quota_range=quota_range,
+        posti_letto_range=posti_letto_range,
         categorie=categorie,
         oggetti_search=oggetti_search,
         filter_objects=filter_objects,
@@ -187,6 +228,7 @@ def render_sidebar_filters(
         "search": search,
         "stufa_only": stufa_only,
         "quota_range": quota_range,
+        "posti_letto_range": posti_letto_range,
         "filter_objects": filter_objects,
         "categorie": categorie,
         "oggetti_search": oggetti_search,
