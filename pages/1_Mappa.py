@@ -163,6 +163,10 @@ def main() -> None:
         clicked = st_folium(
             map_obj,
             height=600,
+            # La mappa occupa tutta la larghezza della colonna: senza questo
+            # streamlit-folium la disegna larga 500 px e su uno schermo grande
+            # resta una finestrella con il vuoto ai lati.
+            use_container_width=True,
             key="map",
             returned_objects=["last_clicked", "last_object_clicked"],
         )
