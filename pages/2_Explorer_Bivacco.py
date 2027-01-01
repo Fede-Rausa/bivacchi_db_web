@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
-import pandas as pd
 import streamlit as st
 
-from db import queries
-from db.geo import coordinate_formats
-from db.queries import DatabaseError
-from db.intro import render_intro
-from db.ui_utils import connection_banner, format_posti_letto, format_quota, render_logo
+from db.intro import bootstrap
 
 st.set_page_config(page_title="Explorer bivacchi", page_icon="🏕️", layout="wide")
+bootstrap()
+
+# Import pesanti solo dopo il bootstrap: il CSS che nasconde l'app deve essere
+# il primo frammento che il browser riceve, altrimenti l'interfaccia si vede
+# disegnarsi sotto la tendina.
+import pandas as pd  # noqa: E402
+
+from db import queries  # noqa: E402
+from db.geo import coordinate_formats  # noqa: E402
+from db.queries import DatabaseError  # noqa: E402
+from db.ui_utils import connection_banner, format_posti_letto, format_quota, render_logo  # noqa: E402
+
 render_logo()
-render_intro()
 
 
 def _stufa_label(value: object) -> str:

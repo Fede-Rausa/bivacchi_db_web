@@ -4,10 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from db import queries
-from db.queries import DatabaseError
-from db.intro import render_intro
-from db.ui_utils import connection_banner, render_logo
+from db.intro import bootstrap
 
 st.set_page_config(
     page_title="Bivacchi Dashboard",
@@ -15,8 +12,16 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="auto",
 )
+bootstrap()
+
+# Import pesanti solo dopo il bootstrap: il CSS che nasconde l'app deve essere
+# il primo frammento che il browser riceve, altrimenti l'interfaccia si vede
+# disegnarsi sotto la tendina.
+from db import queries  # noqa: E402
+from db.queries import DatabaseError  # noqa: E402
+from db.ui_utils import connection_banner, render_logo  # noqa: E402
+
 render_logo()
-render_intro()
 
 
 def main() -> None:

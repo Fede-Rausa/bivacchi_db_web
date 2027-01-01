@@ -3,11 +3,16 @@
 Il marchio di ``assets/bivacchi-mark.svg`` viene ricostruito qui elemento per
 elemento (sfondo, sole, montagne, neve, montagne in primo piano, baita, tetto,
 porta) cosi' ognuno puo' entrare con la sua animazione e comporre il logo;
-poi arrivano le lettere del nome e la riga "Esplora le Alpi". Dopo circa due
-secondi la tendina svanisce e lascia l'app.
+poi arrivano le lettere del nome e la riga "Esplora le Alpi". Dopo circa
+cinque secondi la tendina svanisce e lascia l'app.
+
+Mentre la tendina e' a schermo l'app resta invisibile: :func:`bootstrap` va
+chiamata come prima istruzione Streamlit dopo ``st.set_page_config``, cosi' il
+CSS che la nasconde viaggia nel primo frammento che il browser riceve e non si
+vede l'interfaccia disegnarsi sotto l'intro.
 
 Tutto e' HTML e CSS: nessun JavaScript, nessuna immagine, nessuna richiesta di
-rete. L'intro pesa meno di 4 kB e non rallenta l'avvio.
+rete. L'intro pesa meno di 6 kB e non rallenta l'avvio.
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ _CSS = """
   justify-content: center;
   background: #FAFAF6;
   pointer-events: none;
+  visibility: visible;
   animation: biv-esci 0.9s ease-in __DISSOLVENZA__s forwards;
 }
 .biv-intro__stage {
@@ -75,12 +81,23 @@ _CSS = """
   opacity: 0;
   animation: biv-appari 0.85s ease-out 3s both;
 }
-/* La barra laterale e l'intestazione restano nascoste finche' l'intro non ha
-   finito: cosi' la tendina copre davvero tutto e non si vede l'app a meta'. */
-[data-testid="stSidebar"],
-[data-testid="stHeader"] {
+/* L'app resta invisibile dal primo fotogramma, cosi' non si vede nessuna
+   schermata disegnarsi sotto l'intro. La visibilita' si eredita ma un figlio
+   puo' riaccenderla: la tendina ha ``visibility: visible`` e resta l'unica
+   cosa a schermo. Il contenuto torna visibile quando la tendina comincia a
+   svanire, cosi' la dissolvenza scopre l'app invece di un foglio vuoto. */
+[data-testid="stAppViewContainer"] {
   visibility: hidden;
-  animation: biv-mostra 0s linear __DURATA__s forwards;
+  animation: biv-mostra 0s linear __DISSOLVENZA__s forwards;
+}
+/* Barra laterale, intestazione e indicatore di stato stanno sopra la tendina,
+   quindi restano nascosti fino alla fine e rientrano in dissolvenza. */
+[data-testid="stSidebar"],
+[data-testid="stHeader"],
+[data-testid="stStatusWidget"] {
+  visibility: hidden;
+  opacity: 0;
+  animation: biv-torna 0.35s ease-out __DURATA__s forwards;
 }
 .biv-el {
   transform-box: fill-box;
@@ -140,11 +157,22 @@ _CSS = """
 @keyframes biv-mostra {
   to { visibility: visible; }
 }
+@keyframes biv-torna {
+  to { visibility: visible; opacity: 1; }
+}
 @keyframes biv-ingrandisci {
   to { transform: scale(1.04); }
 }
 @media (prefers-reduced-motion: reduce) {
   .biv-intro { display: none; }
+  [data-testid="stAppViewContainer"],
+  [data-testid="stSidebar"],
+  [data-testid="stHeader"],
+  [data-testid="stStatusWidget"] {
+    visibility: visible;
+    opacity: 1;
+    animation: none;
+  }
 }
 </style>
 """
@@ -189,8 +217,14 @@ def intro_html() -> str:
     )
 
 
-def render_intro() -> None:
-    """Mostra l'intro una sola volta per sessione, all'apertura dell'app."""
+def bootstrap() -> None:
+    """Nasconde l'app e mostra l'intro, una sola volta per sessione.
+
+    Va chiamata come prima istruzione Streamlit dopo ``st.set_page_config``,
+    prima di qualsiasi import pesante o lettura dal database: il CSS che copre
+    l'app deve arrivare al browser nel primo frammento, altrimenti per un
+    istante si vedono le schermate dell'app sovrapporsi alla tendina.
+    """
     if st.session_state.get(SESSION_KEY):
         return
     st.session_state[SESSION_KEY] = True
