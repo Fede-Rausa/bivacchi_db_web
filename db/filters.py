@@ -16,6 +16,18 @@ def fetch_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.DataFrame(queries.fetch_bivacchi()), pd.DataFrame(queries.fetch_parcheggi())
 
 
+def _intervallo_dati(values: pd.Series) -> tuple[int, int] | None:
+    """Estremi interi di una colonna numerica, o ``None`` se non c'e' nessun dato.
+
+    Gli estremi della barra si leggono dai dati, mai scritti a mano: se domani
+    un bivacco ha 50 posti letto, la barra arriva a 50 da sola.
+    """
+    numeri = pd.to_numeric(values, errors="coerce").dropna()
+    if numeri.empty:
+        return None
+    return int(numeri.min()), int(numeri.max())
+
+
 def _range_mask(values: pd.Series, value_range: tuple[int, int]) -> pd.Series:
     """Maschera di un intervallo a due estremi su una colonna numerica.
 
@@ -125,9 +137,9 @@ def render_sidebar_filters(
 
     quota_range: tuple[int, int] | None = None
     if not bivacchi.empty and "quota" in bivacchi:
-        quotas = pd.to_numeric(bivacchi["quota"], errors="coerce").dropna()
-        if not quotas.empty:
-            lo, hi = int(quotas.min()), int(quotas.max())
+        estremi = _intervallo_dati(bivacchi["quota"])
+        if estremi is not None:
+            lo, hi = estremi
             quota_range = st.sidebar.slider(
                 "Intervallo quota (m)",
                 min_value=lo,
@@ -137,9 +149,9 @@ def render_sidebar_filters(
 
     posti_letto_range: tuple[int, int] | None = None
     if not bivacchi.empty and "posti_letto" in bivacchi:
-        posti = pd.to_numeric(bivacchi["posti_letto"], errors="coerce").dropna()
-        if not posti.empty:
-            lo, hi = int(posti.min()), int(posti.max())
+        estremi = _intervallo_dati(bivacchi["posti_letto"])
+        if estremi is not None:
+            lo, hi = estremi
             posti_letto_range = st.sidebar.slider(
                 "Intervallo posti letto",
                 min_value=lo,

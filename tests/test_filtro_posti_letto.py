@@ -6,7 +6,7 @@ import unittest
 
 import pandas as pd
 
-from db.filters import _range_mask, filter_bivacchi
+from db.filters import _intervallo_dati, _range_mask, filter_bivacchi
 
 
 def _bivacchi() -> pd.DataFrame:
@@ -62,6 +62,26 @@ class PostiLettoFilterTest(unittest.TestCase):
         self.assertEqual(list(mask), [True, True, True])
         mask = _range_mask(pd.Series([0, None, 5]), (1, 5))
         self.assertEqual(list(mask), [False, False, True])
+
+
+class IntervalliDatiTest(unittest.TestCase):
+    """Gli estremi della barra si leggono dai dati, non sono scritti a mano."""
+
+    def test_massimo_segue_i_dati(self) -> None:
+        # Oggi il massimo reale e' 43, ma domani un bivacco puo' averne 50.
+        self.assertEqual(_intervallo_dati(pd.Series([4, 12, 50, None])), (4, 50))
+
+    def test_minimo_segue_i_dati(self) -> None:
+        self.assertEqual(_intervallo_dati(pd.Series([3, 10, 43])), (3, 43))
+
+    def test_nessun_dato_nessuna_barra(self) -> None:
+        self.assertIsNone(_intervallo_dati(pd.Series([None, None], dtype="object")))
+
+    def test_valori_in_testo_diventano_numeri(self) -> None:
+        self.assertEqual(_intervallo_dati(pd.Series(["4", " 12 ", ""])), (4, 12))
+
+    def test_dato_unico(self) -> None:
+        self.assertEqual(_intervallo_dati(pd.Series([7])), (7, 7))
 
 
 if __name__ == "__main__":
