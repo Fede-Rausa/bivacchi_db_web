@@ -33,16 +33,19 @@ def is_posti_letto(nome: str | None) -> bool:
     return (nome or "").strip().casefold() == POSTI_LETTO.casefold()
 
 
-def lock_posti_letto_quantita(
+def lock_posti_letto_campi(
     data: dict[str, Any], existing: dict[str, Any] | None
 ) -> dict[str, Any]:
-    """Lascia invariata la quantita' dell'accessorio «Posti letto».
+    """Lascia invariati nome e quantita' dell'accessorio «Posti letto».
 
-    Quella quantita' e' lo specchio di ``bivacchi.posti_letto`` (la colonna
-    comanda, l'accessorio segue): si cambia solo dal form del bivacco, cosi'
-    non ci sono due posti dove scrivere lo stesso numero.
+    Quell'accessorio e' lo specchio di ``bivacchi.posti_letto`` (la colonna
+    comanda, l'accessorio segue): nome e quantita' si cambiano solo dal form
+    del bivacco, cosi' non ci sono due posti dove scrivere la stessa cosa e
+    il collegamento non si puo' rompere. Descrizione e categoria restano
+    modificabili.
     """
     if existing and is_posti_letto(existing.get("nome")):
+        data["nome"] = existing.get("nome")
         data["quantita"] = existing.get("quantita")
     return data
 
@@ -435,11 +438,11 @@ def create_oggetto(payload: dict[str, Any]) -> dict[str, Any]:
 def update_oggetto(oggetto_id: int, payload: dict[str, Any]) -> dict[str, Any]:
     """Aggiorna un accessorio esistente.
 
-    Per «Posti letto» cambiano nome, categoria e descrizione; la quantita'
-    resta quella del bivacco (vedi :func:`lock_posti_letto_quantita`).
+    Per «Posti letto» cambiano solo categoria e descrizione; nome e quantita'
+    restano quelli del bivacco (vedi :func:`lock_posti_letto_campi`).
     """
     data = normalize_oggetto(payload)
-    data = lock_posti_letto_quantita(data, fetch_oggetto_by_id(oggetto_id))
+    data = lock_posti_letto_campi(data, fetch_oggetto_by_id(oggetto_id))
     rows = _update(
         TABLE_OGGETTI, "id", oggetto_id, data, "Aggiornamento accessorio fallito"
     )

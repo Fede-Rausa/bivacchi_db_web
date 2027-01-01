@@ -418,7 +418,9 @@ def render_oggetti_tab() -> None:
         posti_letto = queries.is_posti_letto(oggetto["nome"])
         with st.form(f"form_oggetto_edit_{oggetto_id}"):
             cols = st.columns(2)
-            edit_nome = cols[0].text_input("Nome *", value=oggetto["nome"])
+            edit_nome = cols[0].text_input(
+                "Nome *", value=oggetto["nome"], disabled=posti_letto
+            )
             edit_quantita = cols[1].text_input(
                 "Quantità",
                 value="" if oggetto.get("quantita") is None else str(oggetto["quantita"]),
@@ -431,9 +433,9 @@ def render_oggetti_tab() -> None:
                     "«Posti letto». Qui puoi modificare la descrizione."
                 )
                 st.caption(
-                    "«Posti letto» è collegato al campo Posti letto del bivacco: "
-                    "se rinomini l'accessorio, il collegamento si interrompe e il "
-                    "numero tornerebbe a crearne uno nuovo."
+                    "Nome e quantità sono collegati al campo Posti letto del "
+                    "bivacco: si cambiano da lì. Qui restano modificabili la "
+                    "categoria e la descrizione."
                 )
             edit_categoria = st.text_input(
                 "Categoria", value=oggetto.get("categoria") or ""
