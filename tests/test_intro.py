@@ -25,33 +25,45 @@ class IntroHtmlTest(unittest.TestCase):
     def setUp(self) -> None:
         self.html = intro.intro_html()
 
-    def test_contiene_tutti_gli_elementi_del_marchio(self) -> None:
-        for classe in (
-            "biv-el--sfondo",
-            "biv-el--sole",
-            "biv-el--montagne",
-            "biv-el--neve",
-            "biv-el--davanti1",
-            "biv-el--davanti2",
-            "biv-el--baita",
-            "biv-el--tetto",
-            "biv-el--porta",
-        ):
-            self.assertIn(classe, self.html)
+    def test_contiene_il_marchio_completo(self) -> None:
+        # Il marchio e' disegnato per intero nell'HTML: cerchio di sfondo, sole,
+        # montagne, neve, baita, tetto e porta.
+        self.assertIn('<svg class="biv-intro__mark"', self.html)
+        self.assertEqual(self.html.count("<path"), 7)
+        self.assertEqual(self.html.count("<circle"), 2)
+        self.assertIn("<rect", self.html)
+        self.assertIn("ESPLORA LE ALPI", self.html)
+        for lettera in intro._PAROLA:
+            self.assertIn(f">{lettera}</span>", self.html)
 
-    def test_ogni_elemento_ha_la_sua_animazione(self) -> None:
-        # 9 elementi del marchio + tendina, gruppo, lettere, riga finale, app e barra.
-        self.assertEqual(self.html.count("animation: biv-"), 15)
+    def test_ogni_parte_animata_ha_la_sua_animazione(self) -> None:
+        # Tendina, gruppo, respiro del marchio, lettere, riga finale, app, barra.
+        self.assertEqual(self.html.count("animation: biv-"), 7)
+
+    def test_il_marchio_e_completo_dal_primo_fotogramma(self) -> None:
+        # Niente animazione d'ingresso sugli elementi del marchio: chi apre
+        # l'app deve vedere subito il logo, non un cerchio vuoto che si riempie.
+        self.assertNotIn("biv-el", self.html)
+        self.assertNotIn("stroke-dashoffset", self.html)
 
     def test_lettere_del_nome_con_ritardo_crescente(self) -> None:
         self.assertEqual(self.html.count("<span style="), len(intro._PAROLA))
-        self.assertIn("animation-delay:2.10s", self.html)
-        self.assertIn("animation-delay:2.73s", self.html)
+        self.assertIn(f"animation-delay:{intro._INIZIO_LETTERE:.2f}s", self.html)
+        ultima = intro._INIZIO_LETTERE + (len(intro._PAROLA) - 1) * intro._PASSO_LETTERE
+        self.assertIn(f"animation-delay:{ultima:.2f}s", self.html)
+
+    def test_l_app_carica_dietro_la_tendina(self) -> None:
+        # L'app resta nascosta con visibility, non con display: cosi' Streamlit
+        # la disegna e carica i dati mentre la tendina e' a schermo.
+        inizio = self.html.index('[data-testid="stAppViewContainer"] {')
+        regola = self.html[inizio : self.html.index("}", inizio)]
+        self.assertIn("visibility: hidden", regola)
+        self.assertNotIn("display: none", regola)
 
     def test_svanisce_e_non_blocca_i_click(self) -> None:
         self.assertIn("pointer-events: none", self.html)
         self.assertIn("@keyframes biv-esci", self.html)
-        self.assertGreaterEqual(intro.DURATA_SECONDI, 4)
+        self.assertGreaterEqual(intro.DURATA_SECONDI, 3)
         self.assertLessEqual(intro.DURATA_SECONDI, 6)
 
     def test_niente_javascript_ne_immagini(self) -> None:
