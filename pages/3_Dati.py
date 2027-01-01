@@ -5,9 +5,11 @@ from __future__ import annotations
 import streamlit as st
 
 from db.intro import bootstrap
+from db.ultima_pagina import ricorda_pagina
 
 st.set_page_config(page_title="Dati", page_icon="📊", layout="wide")
 bootstrap()
+ricorda_pagina("/Dati")
 
 # Import pesanti solo dopo il bootstrap: il CSS che nasconde l'app deve essere
 # il primo frammento che il browser riceve, altrimenti l'interfaccia si vede

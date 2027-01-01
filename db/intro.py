@@ -1,19 +1,20 @@
-"""Apertura dell'app: il marchio a schermo intero, poi la dissolvenza nell'app.
+"""Intro animata all'apertura dell'app, dopo una schermata bianca pulita.
 
-All'apertura il browser deve vedere subito il marchio dei bivacchi, non una
-schermata che si disegna a pezzi: il logo e' completo dal primo fotogramma e
-resta fermo mentre l'app, sotto, carica i dati. Quando la tendina sfuma l'app
-e' gia' composta, quindi non si vede nessun passaggio intermedio.
-
-Tutto e' HTML e CSS: nessun JavaScript, nessuna immagine, nessuna richiesta di
-rete. La tendina pesa meno di 6 kB e non rallenta l'avvio.
+Il marchio di ``assets/bivacchi-mark.svg`` viene ricostruito qui elemento per
+elemento (sfondo, sole, montagne, neve, montagne in primo piano, baita, tetto,
+porta) cosi' ognuno puo' entrare con la sua animazione e comporre il logo;
+poi arrivano le lettere del nome e la riga "Esplora le Alpi". Dopo circa
+cinque secondi la tendina svanisce e lascia l'app. Prima che il video parta la
+tendina e' un foglio bianco e vuoto: cosi' non si vede nessun pezzo di app
+disegnarsi mentre Streamlit si avvia. Sotto, l'app intanto carica.
 
 Mentre la tendina e' a schermo l'app resta invisibile: :func:`bootstrap` va
 chiamata come prima istruzione Streamlit dopo ``st.set_page_config``, cosi' il
 CSS che la nasconde viaggia nel primo frammento che il browser riceve e non si
-vede l'interfaccia disegnarsi sotto l'intro. L'app non e' ferma: Streamlit
-esegue lo script e carica i dati dietro la tendina, e la dissolvenza scopre
-una pagina gia' pronta.
+vede l'interfaccia disegnarsi sotto l'intro.
+
+Tutto e' HTML e CSS: nessun JavaScript, nessuna immagine, nessuna richiesta di
+rete. L'intro pesa meno di 6 kB e non rallenta l'avvio.
 """
 
 from __future__ import annotations
@@ -23,13 +24,13 @@ import streamlit as st
 SESSION_KEY = "intro_mostrata"
 
 #: Secondi dopo i quali la tendina ha finito di sparire.
-DURATA_SECONDI = 4.7
+DURATA_SECONDI = 5.9
 
-#: Secondo in cui comincia la dissolvenza finale (e l'app torna visibile).
-INIZIO_DISSOLVENZA = 3.8
+#: Secondo in cui comincia la dissolvenza finale.
+INIZIO_DISSOLVENZA = 5.0
 
 _PAROLA = "BIVACCHI"
-_INIZIO_LETTERE = 0.35
+_INIZIO_LETTERE = 2.6
 _PASSO_LETTERE = 0.09
 
 _CSS = """
@@ -41,7 +42,7 @@ _CSS = """
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #FAFAF6;
+  background: #FFFFFF;
   pointer-events: none;
   visibility: visible;
   animation: biv-esci 0.9s ease-in __DISSOLVENZA__s forwards;
@@ -51,16 +52,12 @@ _CSS = """
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  animation: biv-ingrandisci 0.9s ease-in __DISSOLVENZA__s forwards;
+  animation: biv-ingrandisci 1s ease-in __DISSOLVENZA__s forwards;
 }
-/* Il marchio e' completo dal primo fotogramma: niente elementi che partono
-   da opacity 0, altrimenti per qualche istante si vedrebbe un cerchio vuoto. */
 .biv-intro__mark {
   width: clamp(150px, 18vw, 210px);
   height: clamp(150px, 18vw, 210px);
   display: block;
-  transform-origin: 50% 50%;
-  animation: biv-respiro 3.4s ease-in-out 1.9s infinite alternate;
 }
 .biv-intro__word {
   display: flex;
@@ -84,7 +81,7 @@ _CSS = """
   letter-spacing: 3.4px;
   color: #58705A;
   opacity: 0;
-  animation: biv-appari 0.7s ease-out 1.15s both;
+  animation: biv-appari 0.85s ease-out 3.5s both;
 }
 /* L'app resta invisibile dal primo fotogramma, cosi' non si vede nessuna
    schermata disegnarsi sotto l'intro. La visibilita' si eredita ma un figlio
@@ -104,17 +101,57 @@ _CSS = """
   opacity: 0;
   animation: biv-torna 0.35s ease-out __DURATA__s forwards;
 }
-@keyframes biv-su {
-  from { opacity: 0; transform: translateY(10px); }
+.biv-el {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation-fill-mode: both;
+}
+.biv-el--sfondo { animation: biv-pop 0.7s ease-out 0.5s both; }
+.biv-el--sole { animation: biv-scendi 1s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.85s both; }
+.biv-el--montagne { animation: biv-sali 1s cubic-bezier(0.2, 0.8, 0.3, 1) 1.15s both; }
+.biv-el--neve { animation: biv-appari 0.7s ease-out 1.75s both; }
+.biv-el--neve2 { animation-delay: 1.95s; }
+.biv-el--davanti1 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 1.45s both; }
+.biv-el--davanti2 { animation: biv-sali 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 1.7s both; }
+.biv-el--baita {
+  transform-origin: 50% 100%;
+  animation: biv-pop-basso 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) 2.05s both;
+}
+.biv-el--tetto {
+  opacity: 1;
+  stroke-dasharray: 60;
+  stroke-dashoffset: 60;
+  animation: biv-disegna 0.75s ease-out 2.4s both;
+}
+.biv-el--porta { animation: biv-pop 0.55s ease-out 2.75s both; }
+@keyframes biv-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes biv-pop-basso {
+  from { opacity: 0; transform: scale(0.3); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes biv-scendi {
+  from { opacity: 0; transform: translateY(-16px) scale(0.4); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes biv-sali {
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes biv-appari {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@keyframes biv-respiro {
-  from { transform: scale(1); }
-  to { transform: scale(1.035); }
+@keyframes biv-su {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes biv-disegna {
+  from { stroke-dashoffset: 60; }
+  to { stroke-dashoffset: 0; }
 }
 @keyframes biv-esci {
   to { opacity: 0; visibility: hidden; }
@@ -144,16 +181,16 @@ _CSS = """
 
 _MARK = """
 <svg class="biv-intro__mark" viewBox="0 0 112 112" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <circle cx="56" cy="56" r="53" fill="#F4F3E9" stroke="#BCCBB8" stroke-width="3"/>
-  <circle cx="83" cy="26" r="8" fill="#D38B3C"/>
-  <path d="m12 81 30-42 19 24 14-18 25 36Z" fill="#78945B"/>
-  <path d="m42 39 9 13-9-4-8 10Z" fill="#F4F3E9"/>
-  <path d="m75 45 8 12-8-3-7 9Z" fill="#F4F3E9"/>
-  <path d="m21 83 21-29 21 29Z" fill="#356B4B"/>
-  <path d="m60 84 15-23 19 23Z" fill="#2D5940"/>
-  <path d="M40 80V65l15-11 16 11v15Z" fill="#D38B3C" stroke="#704C2D" stroke-width="3" stroke-linejoin="round"/>
-  <path d="m37 66 18-14 19 14" fill="none" stroke="#704C2D" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="52" y="68" width="8" height="12" rx="1" fill="#F4F3E9"/>
+  <circle class="biv-el biv-el--sfondo" cx="56" cy="56" r="53" fill="#F4F3E9" stroke="#BCCBB8" stroke-width="3"/>
+  <circle class="biv-el biv-el--sole" cx="83" cy="26" r="8" fill="#D38B3C"/>
+  <path class="biv-el biv-el--montagne" d="m12 81 30-42 19 24 14-18 25 36Z" fill="#78945B"/>
+  <path class="biv-el biv-el--neve" d="m42 39 9 13-9-4-8 10Z" fill="#F4F3E9"/>
+  <path class="biv-el biv-el--neve biv-el--neve2" d="m75 45 8 12-8-3-7 9Z" fill="#F4F3E9"/>
+  <path class="biv-el biv-el--davanti1" d="m21 83 21-29 21 29Z" fill="#356B4B"/>
+  <path class="biv-el biv-el--davanti2" d="m60 84 15-23 19 23Z" fill="#2D5940"/>
+  <path class="biv-el biv-el--baita" d="M40 80V65l15-11 16 11v15Z" fill="#D38B3C" stroke="#704C2D" stroke-width="3" stroke-linejoin="round"/>
+  <path class="biv-el biv-el--tetto" d="m37 66 18-14 19 14" fill="none" stroke="#704C2D" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect class="biv-el biv-el--porta" x="52" y="68" width="8" height="12" rx="1" fill="#F4F3E9"/>
 </svg>
 """
 
@@ -167,7 +204,7 @@ def _lettere() -> str:
 
 
 def intro_html() -> str:
-    """Restituisce l'HTML e il CSS della schermata d'apertura (nessun JavaScript)."""
+    """Restituisce l'HTML e il CSS dell'intro animata (nessun JavaScript)."""
     css = _CSS.replace("__DISSOLVENZA__", f"{INIZIO_DISSOLVENZA:g}").replace(
         "__DURATA__", f"{DURATA_SECONDI:g}"
     )
@@ -183,7 +220,7 @@ def intro_html() -> str:
 
 
 def bootstrap() -> None:
-    """Nasconde l'app e mostra la schermata d'apertura, una sola volta per sessione.
+    """Nasconde l'app e mostra l'intro, una sola volta per sessione.
 
     Va chiamata come prima istruzione Streamlit dopo ``st.set_page_config``,
     prima di qualsiasi import pesante o lettura dal database: il CSS che copre
