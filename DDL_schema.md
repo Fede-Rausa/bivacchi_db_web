@@ -6,6 +6,7 @@ create table bivacchi (
   lat double precision not null check (lat between -90 and 90),
   lon double precision not null check (lon between -180 and 180),
   quota integer,
+  posti_letto integer check (posti_letto is null or posti_letto >= 0),
   descrizione text,
   stufa_presente boolean default false,
   link_utile text,

@@ -13,7 +13,7 @@ import streamlit as st
 from db import queries
 from db import sopralluoghi as sopralluoghi_db
 from db.geo import add_base_layer, coordinate_formats
-from db.ui_utils import format_quota
+from db.ui_utils import format_posti_letto, format_quota
 
 DEFAULT_CENTER = (46.0, 9.9)
 DEFAULT_ZOOM = 8
@@ -101,6 +101,9 @@ def build_map(
     parking_links: list[dict[str, Any]] | None = None,
     show_associated_parking_links: bool = False,
     riepilogo_sopralluoghi: dict[int, dict[str, Any]] | None = None,
+    mostra_con_sopralluogo: bool = True,
+    mostra_senza_sopralluogo: bool = True,
+    mostra_partecipante: bool = True,
     colore_con_sopralluogo: str = "#43a047",
     colore_senza_sopralluogo: str = "#9e9e9e",
     utente_filtrato: int | None = None,
@@ -112,6 +115,9 @@ def build_map(
     sopralluogo", gli altri quello per "senza". Quando è scelto un
     partecipante, i bivacchi visitati da lui prendono il colore del
     partecipante; la selezione resta rossa.
+
+    I tre gruppi si possono nascondere uno per uno: un bivacco che appartiene
+    a un gruppo nascosto non viene disegnato sulla mappa.
     """
     object_counts = object_counts or {}
     parking_counts = parking_counts or {}
@@ -200,14 +206,27 @@ def build_map(
             sopralluoghi_db.descrizione_sopralluoghi(voce)
         )
         if utente_filtrato is not None and int(utente_filtrato) in voce.get("utenti", set()):
+            gruppo = "partecipante"
             colore_marker = colore_partecipante
         elif voce.get("numero"):
+            gruppo = "con"
             colore_marker = colore_con_sopralluogo
         else:
+            gruppo = "senza"
             colore_marker = colore_senza_sopralluogo
+        visibile = {
+            "con": mostra_con_sopralluogo,
+            "senza": mostra_senza_sopralluogo,
+            "partecipante": mostra_partecipante,
+        }[gruppo]
+        if not visibile:
+            continue
+        bordo_marker = _scurisci(colore_marker)
+        posti_letto = format_posti_letto(row.get("posti_letto"))
         popup = folium.Popup(
             f"<b>🏔️ {label}</b><br>"
             f"Quota: {format_quota(row.get('quota'))}<br>"
+            f"Posti letto: {posti_letto}<br>"
             f"Stufa: {stufa}<br>"
             f"Parcheggi collegati: {num_parcheggi}<br>"
             f"Accessori: {num_accessori}<br>"
@@ -218,7 +237,7 @@ def build_map(
         folium.CircleMarker(
             location=[row["lat"], row["lon"]],
             radius=10 if is_sel else 7,
-            color="#d32f2f" if is_sel else _scurisci(colore_marker),
+            color="#d32f2f" if is_sel else bordo_marker,
             weight=3 if is_sel else 2,
             fill=True,
             fill_color="#ef5350" if is_sel else colore_marker,
@@ -227,6 +246,7 @@ def build_map(
             tooltip=folium.Tooltip(
                 f"<b>🏔️ {label}</b><br>"
                 f"Quota: {format_quota(row.get('quota'))}<br>"
+                f"Posti letto: {posti_letto}<br>"
                 f"Stufa: {stufa}<br>"
                 f"Parcheggi collegati: {num_parcheggi}<br>"
                 f"Accessori: {num_accessori}<br>"
@@ -259,9 +279,10 @@ def render_bivacco_detail(bivacco: dict[str, Any], key: str = "selected") -> Non
     st.subheader(f"🏔️ {bivacco['nome']}")
     st.caption(f"Bivacco · id {bivacco['id']}")
 
-    cols = st.columns(2)
+    cols = st.columns(3)
     cols[0].metric("Quota", format_quota(bivacco.get("quota")))
-    cols[1].metric("Stufa", "presente" if bivacco.get("stufa_presente") else "assente")
+    cols[1].metric("Posti letto", format_posti_letto(bivacco.get("posti_letto")))
+    cols[2].metric("Stufa", "presente" if bivacco.get("stufa_presente") else "assente")
 
     if bivacco.get("descrizione"):
         st.markdown("**Descrizione**")

@@ -8,7 +8,7 @@ import streamlit as st
 from db import queries
 from db.geo import coordinate_formats
 from db.queries import DatabaseError
-from db.ui_utils import connection_banner, format_quota, render_logo
+from db.ui_utils import connection_banner, format_posti_letto, format_quota, render_logo
 
 st.set_page_config(page_title="Explorer bivacchi", page_icon="🏕️", layout="wide")
 render_logo()
@@ -146,11 +146,12 @@ def main() -> None:
             )
         )
 
-        metrics = st.columns(4)
+        metrics = st.columns(5)
         metrics[0].metric("Quota", format_quota(bivacco.get("quota")))
-        metrics[1].metric("Stufa", stufa)
-        metrics[2].metric("Parcheggi", len(parcheggi))
-        metrics[3].metric("Accessori", len(oggetti))
+        metrics[1].metric("Posti letto", format_posti_letto(bivacco.get("posti_letto")))
+        metrics[2].metric("Stufa", stufa)
+        metrics[3].metric("Parcheggi", len(parcheggi))
+        metrics[4].metric("Accessori", len(oggetti))
 
         if bivacco.get("descrizione"):
             st.markdown("**Descrizione**")

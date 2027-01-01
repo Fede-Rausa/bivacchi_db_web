@@ -8,13 +8,14 @@ schede dei bivacchi, statistiche e un'area di gestione protetta da password.
 ## Funzionalità
 
 - **Mappa**: marker distinti per bivacchi e parcheggi, colore dei bivacchi
-  secondo la presenza di sopralluoghi (colori modificabili dall'app, filtro per
+  secondo la presenza di sopralluoghi (colori modificabili dall'app e occhio
+  accanto a ogni colore per nascondere quel gruppo di marker, filtro per
   partecipante), filtri nella sidebar,
   provider cartografici selezionabili e dettagli al passaggio del mouse.
   Le linee verso i parcheggi rappresentano solo associazioni registrate e
   mostrano distanza e tempo di percorrenza memorizzati.
-- **Explorer bivacchi**: ricerca e scheda con descrizione, coordinate,
-  accessori e parcheggi associati.
+- **Explorer bivacchi**: ricerca e scheda con descrizione, coordinate, posti
+  letto, accessori e parcheggi associati.
 - **Dati**: KPI, grafici, tabelle esportabili in CSV e statistiche descrittive
   di distanze e tempi (minimo, massimo, media e mediana), con boxplot.
 - **Inserisci / Modifica**: gestione protetta di bivacchi, parcheggi,
