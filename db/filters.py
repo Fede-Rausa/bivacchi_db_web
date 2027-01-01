@@ -98,14 +98,11 @@ def render_sidebar_filters(
     *,
     utenti: list[dict[str, Any]] | None = None,
     riepilogo_sopralluoghi: dict[int, dict[str, Any]] | None = None,
-    mostra_sopralluoghi: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Rende i filtri dinamici in sidebar e ritorna i dati filtrati.
 
     Quando ``riepilogo_sopralluoghi`` è passato, aggiunge la scelta del
     partecipante: non nasconde nessun bivacco, serve a colorare i suoi.
-    Con ``mostra_sopralluoghi=False`` la scelta del partecipante non viene
-    mostrata, perché i colori dei sopralluoghi non vengono applicati.
     """
     st.sidebar.header("🔍 Filtri")
     search = st.sidebar.text_input("Cerca per nome", placeholder="es. Ferrario").strip()
@@ -148,24 +145,17 @@ def render_sidebar_filters(
     if riepilogo_sopralluoghi is not None:
         st.sidebar.divider()
         st.sidebar.markdown("**Sopralluoghi**")
-        if not mostra_sopralluoghi:
-            st.sidebar.caption(
-                "Visualizzazione spenta: il filtro per partecipante non viene "
-                "applicato. Riaccendi «Mostra sopralluoghi» in fondo alla "
-                "barra laterale per riaverlo."
-            )
-        else:
-            nomi_utenti = {int(u["id"]): str(u["nome"]) for u in (utenti or [])}
-            partecipante = st.sidebar.selectbox(
-                "Partecipante",
-                options=[None, *nomi_utenti],
-                format_func=lambda uid: "Tutti" if uid is None else nomi_utenti[uid],
-                key="filtro_partecipante_sopralluogo",
-                help=(
-                    "Colora i bivacchi visitati da questa persona con il colore "
-                    "del partecipante; gli altri restano come sono."
-                ),
-            )
+        nomi_utenti = {int(u["id"]): str(u["nome"]) for u in (utenti or [])}
+        partecipante = st.sidebar.selectbox(
+            "Partecipante",
+            options=[None, *nomi_utenti],
+            format_func=lambda uid: "Tutti" if uid is None else nomi_utenti[uid],
+            key="filtro_partecipante_sopralluogo",
+            help=(
+                "Colora i bivacchi visitati da questa persona con il colore "
+                "del partecipante; gli altri restano come sono."
+            ),
+        )
 
     filtered_bivacchi = filter_bivacchi(
         bivacchi,

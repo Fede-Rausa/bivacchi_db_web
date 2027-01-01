@@ -1,11 +1,11 @@
-"""Test dell'interruttore dei sopralluoghi e della colonna posti_letto."""
+"""Test della visibilità dei gruppi di marker e della colonna posti_letto."""
 
 import unittest
 
 import folium
 
 from db import queries
-from db.map_view import BORDO_STANDARD, COLORE_STANDARD, build_map
+from db.map_view import build_map
 
 RIEPILOGO = {
     1: {
@@ -48,63 +48,70 @@ def _fill_colors(map_obj: folium.Map) -> list[str]:
     return [marker.options["fillColor"] for marker in _markers(map_obj)]
 
 
-class ToggleSopralluoghiTest(unittest.TestCase):
-    def test_spento_riporta_tutti_i_marker_al_colore_standard(self) -> None:
+class GruppiVisibiliTest(unittest.TestCase):
+    def test_con_partecipante_scelto_ogni_gruppo_ha_il_suo_colore(self) -> None:
         map_obj = build_map(
-            BIVACCHI,
-            [],
-            None,
-            riepilogo_sopralluoghi=RIEPILOGO,
-            mostra_sopralluoghi=False,
-            utente_filtrato=7,
-        )
-        self.assertEqual(_fill_colors(map_obj), [COLORE_STANDARD, COLORE_STANDARD])
-        self.assertEqual(
-            [marker.options["color"] for marker in _markers(map_obj)],
-            [BORDO_STANDARD, BORDO_STANDARD],
-        )
-
-    def test_spento_ignora_i_colori_scelti(self) -> None:
-        map_obj = build_map(
-            BIVACCHI,
-            [],
-            None,
-            riepilogo_sopralluoghi=RIEPILOGO,
-            mostra_sopralluoghi=False,
-            colore_con_sopralluogo="#00ff00",
-            colore_senza_sopralluogo="#111111",
-            colore_partecipante="#ff00ff",
-            utente_filtrato=7,
-        )
-        self.assertNotIn("#00ff00", _fill_colors(map_obj))
-        self.assertNotIn("#111111", _fill_colors(map_obj))
-        self.assertNotIn("#ff00ff", _fill_colors(map_obj))
-
-    def test_acceso_colora_visitati_partecipante_e_non_visitati(self) -> None:
-        map_obj = build_map(
-            BIVACCHI,
-            [],
-            None,
-            riepilogo_sopralluoghi=RIEPILOGO,
-            mostra_sopralluoghi=True,
-            colore_con_sopralluogo="#43a047",
-            colore_senza_sopralluogo="#9e9e9e",
-            utente_filtrato=7,
-            colore_partecipante="#1e88e5",
+            BIVACCHI, [], None, riepilogo_sopralluoghi=RIEPILOGO, utente_filtrato=7
         )
         self.assertEqual(_fill_colors(map_obj), ["#1e88e5", "#9e9e9e"])
 
-    def test_acceso_senza_partecipante_usa_il_colore_con_sopralluogo(self) -> None:
+    def test_senza_partecipante_il_visitato_usa_il_colore_con_sopralluogo(self) -> None:
+        map_obj = build_map(BIVACCHI, [], None, riepilogo_sopralluoghi=RIEPILOGO)
+        self.assertEqual(_fill_colors(map_obj), ["#43a047", "#9e9e9e"])
+
+    def test_gruppo_senza_sopralluogo_nascosto(self) -> None:
         map_obj = build_map(
             BIVACCHI,
             [],
             None,
             riepilogo_sopralluoghi=RIEPILOGO,
-            mostra_sopralluoghi=True,
-            colore_con_sopralluogo="#43a047",
-            colore_senza_sopralluogo="#9e9e9e",
+            utente_filtrato=7,
+            mostra_senza_sopralluogo=False,
         )
-        self.assertEqual(_fill_colors(map_obj), ["#43a047", "#9e9e9e"])
+        self.assertEqual(_fill_colors(map_obj), ["#1e88e5"])
+
+    def test_gruppo_partecipante_nascosto(self) -> None:
+        map_obj = build_map(
+            BIVACCHI,
+            [],
+            None,
+            riepilogo_sopralluoghi=RIEPILOGO,
+            utente_filtrato=7,
+            mostra_partecipante=False,
+        )
+        self.assertEqual(_fill_colors(map_obj), ["#9e9e9e"])
+
+    def test_gruppo_con_sopralluogo_nascosto(self) -> None:
+        map_obj = build_map(
+            BIVACCHI,
+            [],
+            None,
+            riepilogo_sopralluoghi=RIEPILOGO,
+            mostra_con_sopralluogo=False,
+        )
+        self.assertEqual(_fill_colors(map_obj), ["#9e9e9e"])
+
+    def test_tutti_i_gruppi_nascosti_nessun_marker(self) -> None:
+        map_obj = build_map(
+            BIVACCHI,
+            [],
+            None,
+            riepilogo_sopralluoghi=RIEPILOGO,
+            mostra_con_sopralluogo=False,
+            mostra_senza_sopralluogo=False,
+        )
+        self.assertEqual(_markers(map_obj), [])
+
+    def test_il_colore_scelto_vale_anche_col_gruppo_nascosto_riacceso(self) -> None:
+        map_obj = build_map(
+            BIVACCHI,
+            [],
+            None,
+            riepilogo_sopralluoghi=RIEPILOGO,
+            colore_con_sopralluogo="#ff5722",
+            mostra_senza_sopralluogo=False,
+        )
+        self.assertEqual(_fill_colors(map_obj), ["#ff5722"])
 
 
 class PostiLettoMappaTest(unittest.TestCase):
@@ -126,7 +133,9 @@ class PostiLettoValidazioneTest(unittest.TestCase):
         }
 
     def test_numero_valido(self) -> None:
-        self.assertEqual(queries.normalize_bivacco(self._payload("12"))["posti_letto"], 12)
+        self.assertEqual(
+            queries.normalize_bivacco(self._payload("12"))["posti_letto"], 12
+        )
         self.assertEqual(queries.normalize_bivacco(self._payload(8))["posti_letto"], 8)
 
     def test_vuoto_diventa_none(self) -> None:

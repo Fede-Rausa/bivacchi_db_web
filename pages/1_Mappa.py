@@ -19,6 +19,36 @@ render_logo()
 SELECTED_KEY = "selected"
 
 
+def _gruppo_con_occhio(
+    etichetta: str, colore_default: str, slug: str, aiuto: str
+) -> tuple[bool, str]:
+    """Riga della sidebar: colore del gruppo e occhio per nasconderlo.
+
+    Ritorna ``(gruppo_visibile, colore_scelto)``. L'occhio barrato significa
+    che i marker di quel gruppo non vengono disegnati sulla mappa.
+    """
+    flag_key = f"mostra_gruppo_{slug}"
+    st.session_state.setdefault(flag_key, True)
+    visibile = bool(st.session_state[flag_key])
+    riga = st.sidebar.columns([5, 1], vertical_alignment="bottom")
+    colore = riga[0].color_picker(
+        etichetta, colore_default, key=f"colore_{slug}", help=aiuto
+    )
+    if riga[1].button(
+        "",
+        key=f"occhio_{slug}",
+        icon=":material/visibility:" if visibile else ":material/visibility_off:",
+        help=(
+            "Nasconde dalla mappa i marker di questo gruppo."
+            if visibile
+            else "Mostra di nuovo i marker di questo gruppo."
+        ),
+    ):
+        st.session_state[flag_key] = not visibile
+        st.rerun()
+    return visibile, colore
+
+
 def main() -> None:
     """Entry point della pagina mappa."""
     init_session_state({SELECTED_KEY: None})
@@ -53,9 +83,6 @@ def main() -> None:
             parcheggi_df,
             utenti=utenti,
             riepilogo_sopralluoghi=riepilogo_sopralluoghi,
-            mostra_sopralluoghi=bool(
-                st.session_state.get("mostra_sopralluoghi", True)
-            ),
         )
     except DatabaseError as exc:
         st.error(f"⚠️ {exc}")
@@ -79,35 +106,24 @@ def main() -> None:
 
     st.sidebar.divider()
     st.sidebar.markdown("**Sopralluoghi**")
-    mostra_sopralluoghi = st.sidebar.toggle(
-        "Mostra sopralluoghi",
-        value=True,
-        key="mostra_sopralluoghi",
-        help=(
-            "Spegnilo per riportare tutti i marker al colore standard e "
-            "ignorare i colori e i filtri dei sopralluoghi."
-        ),
-    )
-    colore_con = st.sidebar.color_picker(
+    st.sidebar.caption("L'occhio accanto a un colore nasconde o mostra quel gruppo di marker.")
+    mostra_con, colore_con = _gruppo_con_occhio(
         "Con sopralluogo",
         "#43a047",
-        key="colore_con_sopralluogo",
-        disabled=not mostra_sopralluoghi,
-        help="Colore dei bivacchi con almeno un sopralluogo registrato.",
+        "con_sopralluogo",
+        "Colore dei bivacchi con almeno un sopralluogo registrato.",
     )
-    colore_senza = st.sidebar.color_picker(
+    mostra_senza, colore_senza = _gruppo_con_occhio(
         "Senza sopralluogo",
         "#9e9e9e",
-        key="colore_senza_sopralluogo",
-        disabled=not mostra_sopralluoghi,
-        help="Colore dei bivacchi senza sopralluoghi.",
+        "senza_sopralluogo",
+        "Colore dei bivacchi senza sopralluoghi.",
     )
-    colore_partecipante = st.sidebar.color_picker(
+    mostra_partecipante, colore_partecipante = _gruppo_con_occhio(
         "Partecipante filtrato",
         "#1e88e5",
-        key="colore_partecipante",
-        disabled=not mostra_sopralluoghi,
-        help=(
+        "partecipante",
+        (
             "Colore dei bivacchi visitati dalla persona scelta nel filtro "
             "«Partecipante»."
         ),
@@ -125,7 +141,9 @@ def main() -> None:
                 parking_links=parking_links,
                 show_associated_parking_links=show_associated_parking_links,
                 riepilogo_sopralluoghi=riepilogo_sopralluoghi,
-                mostra_sopralluoghi=mostra_sopralluoghi,
+                mostra_con_sopralluogo=mostra_con,
+                mostra_senza_sopralluogo=mostra_senza,
+                mostra_partecipante=mostra_partecipante,
                 colore_con_sopralluogo=colore_con,
                 colore_senza_sopralluogo=colore_senza,
                 utente_filtrato=_state.get("partecipante"),
@@ -161,28 +179,30 @@ def main() -> None:
     con_sopralluogo = len(sopralluoghi_db.bivacchi_visitati(riepilogo_sopralluoghi))
     totali = len(all_bivacchi)
     partecipante_scelto = _state.get("partecipante")
-    if not mostra_sopralluoghi:
-        st.caption(
-            f"Sopralluoghi spenti: tutti i {totali} bivacchi nel colore "
-            "standard e filtri dei sopralluoghi non applicati. Riaccendi "
-            "«Mostra sopralluoghi» nella barra laterale per i colori."
-        )
-    elif partecipante_scelto is not None:
+    if partecipante_scelto is not None:
         visitati_da_lui = len(_state.get("bivacchi_partecipante") or [])
-        st.caption(
-            f"Partecipante scelto: {visitati_da_lui} bivacchi visitati da lui, "
-            "colorati con il colore del partecipante. "
-            f"Gli altri restano come sono: {max(con_sopralluogo - visitati_da_lui, 0)} "
-            "con sopralluogo di qualcun altro e "
-            f"{max(totali - con_sopralluogo, 0)} senza nessun sopralluogo."
-        )
+        gruppi = [
+            (f"{visitati_da_lui} del partecipante scelto", mostra_partecipante),
+            (
+                f"{max(con_sopralluogo - visitati_da_lui, 0)} con sopralluogo di altri",
+                mostra_con,
+            ),
+            (f"{max(totali - con_sopralluogo, 0)} senza sopralluogo", mostra_senza),
+        ]
     else:
-        etichetta_con = "bivacco" if con_sopralluogo == 1 else "bivacchi"
-        st.caption(
-            f"Colori: {con_sopralluogo} {etichetta_con} con sopralluogo, "
-            f"{max(totali - con_sopralluogo, 0)} senza. "
-            "I colori si cambiano dalla barra laterale."
-        )
+        gruppi = [
+            (f"{con_sopralluogo} con sopralluogo", mostra_con),
+            (f"{max(totali - con_sopralluogo, 0)} senza sopralluogo", mostra_senza),
+        ]
+    visibili = [testo for testo, visibile in gruppi if visibile]
+    nascosti = [testo for testo, visibile in gruppi if not visibile]
+    if visibili:
+        riepilogo = "Sulla mappa: " + ", ".join(visibili) + "."
+    else:
+        riepilogo = "Nessun gruppo di marker visibile."
+    if nascosti:
+        riepilogo += " Nascosti: " + ", ".join(nascosti) + "."
+    st.caption(riepilogo + " Colori e occhi si comandano dalla barra laterale.")
     if not st.session_state.get(SELECTED_KEY):
         st.caption("Seleziona un marker sulla mappa per visualizzare i dettagli qui.")
     st.caption(

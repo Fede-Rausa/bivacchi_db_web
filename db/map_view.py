@@ -18,11 +18,6 @@ from db.ui_utils import format_posti_letto, format_quota
 DEFAULT_CENTER = (46.0, 9.9)
 DEFAULT_ZOOM = 8
 
-# Colore dei marker quando la visualizzazione dei sopralluoghi e' spenta:
-# e' il colore storico dei bivacchi, prima dei sopralluoghi.
-COLORE_STANDARD = "#43a047"
-BORDO_STANDARD = "#1b5e20"
-
 
 def _escape_tooltip_value(value: Any) -> str:
     """Escapes text for both HTML and Folium's JavaScript template literal."""
@@ -106,7 +101,9 @@ def build_map(
     parking_links: list[dict[str, Any]] | None = None,
     show_associated_parking_links: bool = False,
     riepilogo_sopralluoghi: dict[int, dict[str, Any]] | None = None,
-    mostra_sopralluoghi: bool = True,
+    mostra_con_sopralluogo: bool = True,
+    mostra_senza_sopralluogo: bool = True,
+    mostra_partecipante: bool = True,
     colore_con_sopralluogo: str = "#43a047",
     colore_senza_sopralluogo: str = "#9e9e9e",
     utente_filtrato: int | None = None,
@@ -119,8 +116,8 @@ def build_map(
     partecipante, i bivacchi visitati da lui prendono il colore del
     partecipante; la selezione resta rossa.
 
-    Con ``mostra_sopralluoghi=False`` i marker tornano tutti al colore
-    standard e i colori dei sopralluoghi non vengono applicati.
+    I tre gruppi si possono nascondere uno per uno: un bivacco che appartiene
+    a un gruppo nascosto non viene disegnato sulla mappa.
     """
     object_counts = object_counts or {}
     parking_counts = parking_counts or {}
@@ -208,18 +205,23 @@ def build_map(
         testo_sopralluoghi = _escape_tooltip_value(
             sopralluoghi_db.descrizione_sopralluoghi(voce)
         )
-        if not mostra_sopralluoghi:
-            colore_marker = COLORE_STANDARD
-            bordo_marker = BORDO_STANDARD
-        elif utente_filtrato is not None and int(utente_filtrato) in voce.get("utenti", set()):
+        if utente_filtrato is not None and int(utente_filtrato) in voce.get("utenti", set()):
+            gruppo = "partecipante"
             colore_marker = colore_partecipante
-            bordo_marker = _scurisci(colore_marker)
         elif voce.get("numero"):
+            gruppo = "con"
             colore_marker = colore_con_sopralluogo
-            bordo_marker = _scurisci(colore_marker)
         else:
+            gruppo = "senza"
             colore_marker = colore_senza_sopralluogo
-            bordo_marker = _scurisci(colore_marker)
+        visibile = {
+            "con": mostra_con_sopralluogo,
+            "senza": mostra_senza_sopralluogo,
+            "partecipante": mostra_partecipante,
+        }[gruppo]
+        if not visibile:
+            continue
+        bordo_marker = _scurisci(colore_marker)
         posti_letto = format_posti_letto(row.get("posti_letto"))
         popup = folium.Popup(
             f"<b>🏔️ {label}</b><br>"
