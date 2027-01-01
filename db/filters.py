@@ -101,8 +101,8 @@ def render_sidebar_filters(
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Rende i filtri dinamici in sidebar e ritorna i dati filtrati.
 
-    Quando ``riepilogo_sopralluoghi`` è passato, aggiunge il filtro per
-    partecipante: mostra solo i bivacchi visitati da quella persona.
+    Quando ``riepilogo_sopralluoghi`` è passato, aggiunge la scelta del
+    partecipante: non nasconde nessun bivacco, serve a colorare i suoi.
     """
     st.sidebar.header("🔍 Filtri")
     search = st.sidebar.text_input("Cerca per nome", placeholder="es. Ferrario").strip()
@@ -152,8 +152,8 @@ def render_sidebar_filters(
             format_func=lambda uid: "Tutti" if uid is None else nomi_utenti[uid],
             key="filtro_partecipante_sopralluogo",
             help=(
-                "Mostra solo i bivacchi visitati da questa persona. "
-                "I colori dei marker si impostano più sotto."
+                "Colora i bivacchi visitati da questa persona con il colore "
+                "del partecipante; gli altri restano come sono."
             ),
         )
 
@@ -168,13 +168,13 @@ def render_sidebar_filters(
     )
 
     if riepilogo_sopralluoghi is not None and partecipante is not None:
-        visitati = sopralluoghi_db.bivacchi_visitati(
+        # Il partecipante non nasconde gli altri bivacchi: cambia solo il colore
+        # dei suoi (vedi build_map). Serve solo per il conteggio mostrato sotto.
+        state_partecipante = sopralluoghi_db.bivacchi_visitati(
             riepilogo_sopralluoghi, partecipante
         )
-        if not filtered_bivacchi.empty:
-            filtered_bivacchi = filtered_bivacchi[
-                filtered_bivacchi["id"].isin(visitati)
-            ].reset_index(drop=True)
+    else:
+        state_partecipante = set()
     filtered_parcheggi = filter_parcheggi(parcheggi, search)
     if not show_parking:
         filtered_parcheggi = filtered_parcheggi.iloc[0:0].copy()
@@ -192,5 +192,6 @@ def render_sidebar_filters(
         "oggetti_search": oggetti_search,
         "show_parking": show_parking,
         "partecipante": partecipante,
+        "bivacchi_partecipante": state_partecipante,
     }
     return filtered_bivacchi, filtered_parcheggi, state

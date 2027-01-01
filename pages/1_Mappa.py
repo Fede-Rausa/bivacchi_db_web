@@ -146,16 +146,13 @@ def main() -> None:
     totali = len(all_bivacchi)
     partecipante_scelto = _state.get("partecipante")
     if partecipante_scelto is not None:
-        visitati_da_lui = len(
-            sopralluoghi_db.bivacchi_visitati(
-                riepilogo_sopralluoghi, partecipante_scelto
-            )
-        )
+        visitati_da_lui = len(_state.get("bivacchi_partecipante") or [])
         st.caption(
-            f"Filtro attivo: {visitati_da_lui} bivacchi visitati dal partecipante "
-            f"scelto, colorati con il suo colore. "
-            f"In tutto {con_sopralluogo} bivacchi hanno un sopralluogo, "
-            f"{max(totali - con_sopralluogo, 0)} no."
+            f"Partecipante scelto: {visitati_da_lui} bivacchi visitati da lui, "
+            "colorati con il colore del partecipante. "
+            f"Gli altri restano come sono: {max(con_sopralluogo - visitati_da_lui, 0)} "
+            "con sopralluogo di qualcun altro e "
+            f"{max(totali - con_sopralluogo, 0)} senza nessun sopralluogo."
         )
     else:
         st.caption(
