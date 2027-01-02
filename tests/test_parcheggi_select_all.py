@@ -41,7 +41,7 @@ class _FakeLinks:
             {
                 "bivacco_id": 1,
                 "parcheggio_id": 10,
-                "distanza_km": 1.2,
+                "sviluppo_km": 1.2,
                 "tempo_percorrenza_min": 30,
             }
         ]
@@ -60,7 +60,7 @@ class _FakeLinks:
                 {
                     "bivacco_id": int(bivacco_id),
                     "parcheggio_id": pid,
-                    "distanza_km": dettagli.get("distanza_km") or None,
+                    "sviluppo_km": dettagli.get("sviluppo_km") or None,
                     "tempo_percorrenza_min": dettagli.get("tempo_percorrenza_min") or None,
                 }
             )
@@ -78,6 +78,7 @@ class ParcheggiSelectAllTests(unittest.TestCase):
             (patch("db.queries.fetch_bivacchi", return_value=BIVACCHI), None),
             (patch("db.queries.fetch_parcheggi", return_value=PARCHEGGI), None),
             (patch("db.queries.fetch_links", side_effect=fake.fetch_links), None),
+            (patch("db.queries.fetch_tracce_bivacco", return_value={}), None),
             (
                 patch(
                     "db.queries.set_bivacco_parcheggi",
@@ -127,7 +128,7 @@ class ParcheggiSelectAllTests(unittest.TestCase):
             distanza = next(
                 ti
                 for ti in app.text_input
-                if ti.label == "Distanza per Parcheggio Tre (km)"
+                if ti.label == "Sviluppo per Parcheggio Tre (km)"
             )
             distanza.set_value("2.50")
             tempo = next(
@@ -146,7 +147,7 @@ class ParcheggiSelectAllTests(unittest.TestCase):
             bivacco_id, ids, dettagli = fake.calls[0]
             self.assertEqual(bivacco_id, 1)
             self.assertEqual(ids, [10, 12])
-            self.assertEqual(dettagli[12]["distanza_km"], "2.50")
+            self.assertEqual(dettagli[12]["sviluppo_km"], "2.50")
             self.assertEqual(dettagli[12]["tempo_percorrenza_min"], "50")
 
             # Dopo il salvataggio la selezione resta quella scelta, non tutti i parcheggi.

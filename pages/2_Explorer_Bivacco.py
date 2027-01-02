@@ -12,10 +12,13 @@ bootstrap()
 # Import pesanti solo dopo il bootstrap: il CSS che nasconde l'app deve essere
 # il primo frammento che il browser riceve, altrimenti l'interfaccia si vede
 # disegnarsi sotto la tendina.
+from typing import Any  # noqa: E402
+
 import pandas as pd  # noqa: E402
 
 from db import queries  # noqa: E402
 from db.geo import coordinate_formats  # noqa: E402
+from db.map_view import render_traccia  # noqa: E402
 from db.queries import DatabaseError  # noqa: E402
 from db.ui_utils import connection_banner, format_posti_letto, format_quota, render_logo  # noqa: E402
 
@@ -61,30 +64,39 @@ def _render_objects(bivacco_id: int) -> None:
                         st.write(item["note"])
 
 
-def _render_parcheggi(bivacco_id: int) -> None:
-    """Mostra i parcheggi collegati e i dettagli di accesso."""
+def _render_parcheggi(bivacco_id: int, bivacco: dict[str, Any]) -> None:
+    """Mostra i parcheggi collegati, le misure del sentiero e la traccia."""
     parcheggi = queries.bivacco_parcheggi(bivacco_id)
     if not parcheggi:
         st.info("Nessun parcheggio collegato.")
         return
 
+    tracce = queries.fetch_tracce_bivacco(bivacco_id)
     for parking in parcheggi:
         with st.container(border=True):
             st.markdown(f"#### 🅿️ {parking['nome']}")
-            cols = st.columns(3)
+            cols = st.columns(4)
             cols[0].metric(
-                "Distanza indicativa",
-                f"{parking['distanza_km']} km"
-                if parking.get("distanza_km") is not None
+                "Sviluppo",
+                f"{parking['sviluppo_km']} km"
+                if parking.get("sviluppo_km") is not None
                 else "—",
+                help="Sviluppo del sentiero parcheggio → bivacco.",
             )
             cols[1].metric(
-                "Tempo indicativo",
+                "Dislivello",
+                f"+{parking['dislivello_m']} m"
+                if parking.get("dislivello_m") is not None
+                else "—",
+                help="Dislivello positivo cumulato del sentiero.",
+            )
+            cols[2].metric(
+                "Tempo",
                 f"{parking['tempo_percorrenza_min']} min"
                 if parking.get("tempo_percorrenza_min") is not None
                 else "—",
             )
-            cols[2].metric("Posti auto", parking.get("posti_auto") or "—")
+            cols[3].metric("Posti auto", parking.get("posti_auto") or "—")
             if parking.get("descrizione"):
                 st.caption(parking["descrizione"])
             st.link_button(
@@ -93,6 +105,18 @@ def _render_parcheggi(bivacco_id: int) -> None:
                 f"&query={parking['lat']},{parking['lon']}",
                 key=f"explorer_parking_{parking['id']}",
             )
+
+            testo = tracce.get(parking["id"])
+            st.markdown("**Sentiero sulla mappa**")
+            if testo:
+                render_traccia(
+                    testo,
+                    bivacco,
+                    parking,
+                    f"explorer_traccia_{bivacco_id}_{parking['id']}",
+                )
+            else:
+                st.caption("Nessuna traccia GPX registrata per questo sentiero.")
 
 
 def main() -> None:
@@ -171,7 +195,7 @@ def main() -> None:
     with tabs[0]:
         _render_objects(int(selected_id))
     with tabs[1]:
-        _render_parcheggi(int(selected_id))
+        _render_parcheggi(int(selected_id), bivacco)
     with tabs[2]:
         formats = coordinate_formats(float(bivacco["lat"]), float(bivacco["lon"]))
         st.dataframe(

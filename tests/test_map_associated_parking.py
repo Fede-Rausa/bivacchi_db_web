@@ -23,7 +23,8 @@ class AssociatedParkingTests(unittest.TestCase):
                 {
                     "bivacco_id": 1,
                     "parcheggio_id": 10,
-                    "distanza_km": 1.23,
+                    "sviluppo_km": 1.23,
+                    "dislivello_m": 320,
                     "tempo_percorrenza_min": 45,
                 }
             ],
@@ -43,7 +44,8 @@ class AssociatedParkingTests(unittest.TestCase):
         self.assertIn("Accessori: 3", html)
         self.assertIn("Bivacco Test", html)
         self.assertIn("Parcheggio collegato", html)
-        self.assertIn("Distanza registrata: 1.23 km", html)
+        self.assertIn("Sviluppo registrato: 1.23 km", html)
+        self.assertIn("Dislivello: 320 m", html)
         self.assertIn("Tempo di percorrenza: 45 min", html)
         self.assertIn("#f4511e", html)
 
@@ -71,7 +73,8 @@ class AssociatedParkingTests(unittest.TestCase):
                 {
                     "bivacco_id": 1,
                     "parcheggio_id": 10,
-                    "distanza_km": None,
+                    "sviluppo_km": None,
+                    "dislivello_m": None,
                     "tempo_percorrenza_min": None,
                 }
             ],
@@ -80,7 +83,8 @@ class AssociatedParkingTests(unittest.TestCase):
 
         html = map_obj.get_root().render()
 
-        self.assertIn("Distanza registrata: non registrata", html)
+        self.assertIn("Sviluppo registrato: non registrata", html)
+        self.assertIn("Dislivello: non registrata", html)
         self.assertIn("Tempo di percorrenza: non registrata", html)
 
 

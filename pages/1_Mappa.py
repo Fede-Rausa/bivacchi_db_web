@@ -108,6 +108,25 @@ def main() -> None:
             ),
         )
 
+    mostra_tracce = False
+    tracce: dict[tuple[int, int], str] = {}
+    if show_associated_parking_links:
+        mostra_tracce = st.sidebar.toggle(
+            "Sentieri dalle tracce GPX",
+            value=True,
+            key="show_tracce_gpx",
+            help=(
+                "Disegna il sentiero vero dei collegamenti che hanno una "
+                "traccia GPX; per gli altri resta la linea tratteggiata."
+            ),
+        )
+        if mostra_tracce:
+            try:
+                tracce = queries.fetch_tracce()
+            except DatabaseError as exc:
+                st.sidebar.error(f"⚠️ {exc}")
+                mostra_tracce = False
+
     provider = st.sidebar.selectbox(
         "Provider mappa", options=list(TILE_PROVIDERS), index=0
     )
@@ -148,6 +167,8 @@ def main() -> None:
                 parking_counts=parking_counts,
                 parking_links=parking_links,
                 show_associated_parking_links=show_associated_parking_links,
+                tracce=tracce,
+                mostra_tracce=mostra_tracce,
                 riepilogo_sopralluoghi=riepilogo_sopralluoghi,
                 mostra_con_sopralluogo=mostra_con,
                 mostra_senza_sopralluogo=mostra_senza,

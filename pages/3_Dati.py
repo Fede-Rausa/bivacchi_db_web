@@ -128,7 +128,8 @@ def render_parking_statistics(links: list[dict]) -> None:
 
     summaries = []
     for label, column, decimals in (
-        ("Distanza (km)", "distanza_km", 2),
+        ("Sviluppo (km)", "sviluppo_km", 2),
+        ("Dislivello (m)", "dislivello_m", 0),
         ("Durata percorrenza (min)", "tempo_percorrenza_min", 1),
     ):
         values = pd.to_numeric(
@@ -164,22 +165,22 @@ def render_parking_statistics(links: list[dict]) -> None:
             pd.DataFrame(summaries),
             hide_index=True,
             width="stretch",
-            alt="Valori minimi, massimi, medi e mediani di distanze e durate registrate",
+            alt="Valori minimi, massimi, medi e mediani di sviluppi, dislivelli e durate",
         )
 
     with chart_col:
-        st.markdown("**Distribuzione delle distanze**")
+        st.markdown("**Distribuzione degli sviluppi**")
         distances = pd.to_numeric(
-            links_df.get("distanza_km", pd.Series(dtype="float64")),
+            links_df.get("sviluppo_km", pd.Series(dtype="float64")),
             errors="coerce",
         ).dropna()
         if distances.empty:
-            st.caption("Nessuna distanza registrata per i collegamenti.")
+            st.caption("Nessuno sviluppo registrato per i collegamenti.")
             return
         chart_data = pd.DataFrame(
             {
                 "Collegamento": ["Parcheggi associati"] * len(distances),
-                "Distanza (km)": distances,
+                "Sviluppo (km)": distances,
             }
         )
         chart = (
@@ -191,10 +192,10 @@ def render_parking_statistics(links: list[dict]) -> None:
                     title=None,
                     axis=alt.Axis(labels=False, ticks=False),
                 ),
-                y=alt.Y("Distanza (km):Q", title="Distanza (km)"),
+                y=alt.Y("Sviluppo (km):Q", title="Sviluppo (km)"),
                 tooltip=[
                     "Collegamento:N",
-                    alt.Tooltip("Distanza (km):Q", format=".2f"),
+                    alt.Tooltip("Sviluppo (km):Q", format=".2f"),
                 ],
             )
             .properties(height=280)
@@ -202,7 +203,7 @@ def render_parking_statistics(links: list[dict]) -> None:
         st.altair_chart(
             chart,
             width="stretch",
-            alt="Distribuzione delle distanze registrate tra bivacchi e parcheggi",
+            alt="Distribuzione degli sviluppi dei sentieri tra bivacchi e parcheggi",
         )
 
 
@@ -219,6 +220,13 @@ def render_table_explorer() -> None:
             df = pd.DataFrame(queries.fetch_oggetti())
         else:
             df = pd.DataFrame(queries.fetch_links())
+            if not df.empty:
+                tracce = queries.fetch_tracce()
+                df["Traccia GPX"] = [
+                    "sì" if tracce.get((int(row.bivacco_id), int(row.parcheggio_id)))
+                    else "—"
+                    for row in df.itertuples()
+                ]
     except DatabaseError as exc:
         st.error(f"⚠️ {exc}")
         return
@@ -267,7 +275,7 @@ def main() -> None:
         "Mostra accessori", value=False, key="data_show_accessories"
     )
     show_parking_statistics = section_columns[3].toggle(
-        "Distanze e tempi",
+        "Sviluppi e tempi",
         value=False,
         key="data_show_parking_statistics",
         help="Mostra minimi, massimi, media, mediana e boxplot dei collegamenti.",
@@ -305,7 +313,7 @@ def main() -> None:
         st.divider()
 
     if show_parking_statistics:
-        st.subheader("Distanze e tempi dai parcheggi")
+        st.subheader("Sentieri dai parcheggi")
         render_parking_statistics(parking_links or [])
 
     if show_tables:

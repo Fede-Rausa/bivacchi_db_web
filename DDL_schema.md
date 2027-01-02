@@ -29,8 +29,10 @@ create table parcheggi (
 create table bivacco_parcheggio (
   bivacco_id bigint not null references bivacchi(id) on delete cascade,
   parcheggio_id bigint not null references parcheggi(id) on delete cascade,
-  distanza_km numeric(5,2),
+  sviluppo_km numeric(5,2),
   tempo_percorrenza_min integer,
+  dislivello_m integer,
+  traccia_gpx text,
   primary key (bivacco_id, parcheggio_id)
 );
 

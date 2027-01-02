@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 from jinja2 import Template
 
+from db import gpx
 from db import queries
 from db import sopralluoghi as sopralluoghi_db
 from db.geo import add_base_layer, coordinate_formats
@@ -243,6 +244,8 @@ def build_map(
     parking_counts: dict[int, int] | None = None,
     parking_links: list[dict[str, Any]] | None = None,
     show_associated_parking_links: bool = False,
+    tracce: dict[tuple[int, int], str] | None = None,
+    mostra_tracce: bool = False,
     riepilogo_sopralluoghi: dict[int, dict[str, Any]] | None = None,
     mostra_con_sopralluogo: bool = True,
     mostra_senza_sopralluogo: bool = True,
@@ -297,30 +300,45 @@ def build_map(
     if show_associated_parking_links:
         bivacchi_by_id = {int(row["id"]): row for row in bivacchi}
         parcheggi_by_id = {int(row["id"]): row for row in parcheggi}
+        tracce = tracce or {}
         for link in parking_links or []:
             bivacco = bivacchi_by_id.get(int(link["bivacco_id"]))
             parcheggio = parcheggi_by_id.get(int(link["parcheggio_id"]))
             if bivacco is None or parcheggio is None:
                 continue
-            tooltip = folium.Tooltip(
+            punti = []
+            if mostra_tracce:
+                punti = gpx.punti_traccia(
+                    tracce.get((int(link["bivacco_id"]), int(link["parcheggio_id"])))
+                )
+            testo = (
                 "<b>"
                 + _escape_tooltip_value(bivacco["nome"])
                 + "</b><br>Parcheggio: "
                 + _escape_tooltip_value(parcheggio["nome"])
-                + "<br>Distanza registrata: "
-                + _format_link_measure(link.get("distanza_km"), "km")
+                + "<br>Sviluppo registrato: "
+                + _format_link_measure(link.get("sviluppo_km"), "km")
+                + "<br>Dislivello: "
+                + _format_link_measure(link.get("dislivello_m"), "m")
                 + "<br>Tempo di percorrenza: "
-                + _format_link_measure(link.get("tempo_percorrenza_min"), "min"),
-                sticky=True,
+                + _format_link_measure(link.get("tempo_percorrenza_min"), "min")
             )
+            if punti:
+                testo += f"<br>Traccia GPX: {len(punti)} punti"
+            tooltip = folium.Tooltip(testo, sticky=True)
             folium.PolyLine(
-                locations=[
+                # Con la traccia si disegna il sentiero vero; senza, resta la
+                # linea tratteggiata in linea d'aria tra i due punti.
+                locations=punti
+                if punti
+                else [
                     [parcheggio["lat"], parcheggio["lon"]],
                     [bivacco["lat"], bivacco["lon"]],
                 ],
                 color="#f4511e",
-                weight=3,
-                opacity=0.85,
+                weight=4 if punti else 3,
+                opacity=0.9 if punti else 0.85,
+                dash_array=None if punti else "6",
                 tooltip=tooltip,
             ).add_to(m)
 
@@ -411,6 +429,91 @@ def build_map(
     return m
 
 
+def build_traccia_map(
+    bivacco: dict[str, Any],
+    parcheggio: dict[str, Any],
+    testo: str | None,
+    provider: str = "OpenStreetMap",
+) -> folium.Map | None:
+    """Mappa del solo sentiero parcheggio → bivacco, con i due estremi.
+
+    Ritorna ``None`` se la traccia non si legge: chi chiama mostra un avviso
+    invece di una mappa vuota.
+    """
+    try:
+        dati = gpx.leggi_traccia(testo)
+    except gpx.TracciaError:
+        return None
+    punti = dati["punti"]
+    m = folium.Map(
+        location=[(bivacco["lat"] + parcheggio["lat"]) / 2,
+                  (bivacco["lon"] + parcheggio["lon"]) / 2],
+        zoom_start=14,
+        tiles=None,
+        control_scale=True,
+    )
+    add_base_layer(m, provider)
+    folium.PolyLine(
+        locations=punti,
+        color="#f4511e",
+        weight=5,
+        opacity=0.9,
+        tooltip=folium.Tooltip(
+            f"Sentiero: {dati['sviluppo_km']:.2f} km · +{dati['dislivello_m']} m",
+            sticky=True,
+        ),
+    ).add_to(m)
+    folium.Marker(
+        location=[parcheggio["lat"], parcheggio["lon"]],
+        tooltip=f"Partenza: {parcheggio['nome']}",
+        icon=folium.Icon(color="blue", icon="car", prefix="fa"),
+    ).add_to(m)
+    folium.Marker(
+        location=[bivacco["lat"], bivacco["lon"]],
+        tooltip=f"Arrivo: {bivacco['nome']}",
+        icon=folium.Icon(color="green", icon="home", prefix="fa"),
+    ).add_to(m)
+    m.fit_bounds(
+        [
+            [min(p[0] for p in punti), min(p[1] for p in punti)],
+            [max(p[0] for p in punti), max(p[1] for p in punti)],
+        ]
+    )
+    return m
+
+
+def render_traccia(
+    testo: str | None,
+    bivacco: dict[str, Any],
+    parcheggio: dict[str, Any],
+    chiave: str,
+    provider: str = "OpenStreetMap",
+) -> None:
+    """Mappa e dati di una traccia GPX, con il pulsante per scaricarla."""
+    from streamlit_folium import st_folium
+
+    mappa = build_traccia_map(bivacco, parcheggio, testo, provider)
+    if mappa is None:
+        st.warning("La traccia GPX di questo collegamento non si legge.")
+        return
+    st.caption(gpx.riassunto_traccia(testo))
+    st_folium(mappa, height=340, use_container_width=True, key=chiave,
+              returned_objects=[])
+    nome = (
+        str(bivacco["nome"]).replace(" ", "_")
+        + "__"
+        + str(parcheggio["nome"]).replace(" ", "_")
+        + ".gpx"
+    )
+    st.download_button(
+        "⬇️ Scarica la traccia GPX",
+        data=(testo or "").encode("utf-8"),
+        file_name=nome,
+        mime="application/gpx+xml",
+        key=f"{chiave}_download",
+    )
+
+
 def render_coordinate_table(lat: float, lon: float) -> None:
     """Mostra le coordinate nei formati WGS84, DMM e DMS."""
     formats = coordinate_formats(lat, lon)
@@ -446,13 +549,16 @@ def render_bivacco_detail(bivacco: dict[str, Any], key: str = "selected") -> Non
     parcheggi = queries.bivacco_parcheggi(bivacco["id"])
     st.markdown(f"**Parcheggi collegati ({len(parcheggi)})**")
     if parcheggi:
+        tracce = queries.fetch_tracce_bivacco(bivacco["id"])
         st.dataframe(
             pd.DataFrame(
                 [
                     {
                         "Nome": p["nome"],
-                        "Distanza (km)": p.get("distanza_km"),
+                        "Sviluppo (km)": p.get("sviluppo_km"),
+                        "Dislivello (m)": p.get("dislivello_m"),
                         "Tempo (min)": p.get("tempo_percorrenza_min"),
+                        "Traccia GPX": "sì" if tracce.get(p["id"]) else "—",
                     }
                     for p in parcheggi
                 ]
@@ -464,6 +570,16 @@ def render_bivacco_detail(bivacco: dict[str, Any], key: str = "selected") -> Non
             if st.button(f"🅿️ {p['nome']}", key=f"link_p_{p['id']}"):
                 set_selection("parcheggio", p["id"], key)
                 st.rerun()
+        for p in parcheggi:
+            if not tracce.get(p["id"]):
+                continue
+            with st.expander(f"🥾 Sentiero da {p['nome']}"):
+                render_traccia(
+                    tracce[p["id"]],
+                    bivacco,
+                    p,
+                    f"traccia_detail_{bivacco['id']}_{p['id']}",
+                )
     else:
         st.info("Nessun parcheggio collegato.")
 
@@ -514,12 +630,14 @@ def render_parcheggio_detail(parcheggio: dict[str, Any], key: str = "selected") 
     st.markdown(f"**Bivacchi collegati ({len(bivacchi)})**")
     if bivacchi:
         for b in bivacchi:
-            dist = b.get("distanza_km")
+            sviluppo = b.get("sviluppo_km")
+            dislivello = b.get("dislivello_m")
             tempo = b.get("tempo_percorrenza_min")
             suffix = " · ".join(
                 part
                 for part in (
-                    f"{dist} km" if dist is not None else None,
+                    f"{sviluppo} km" if sviluppo is not None else None,
+                    f"+{dislivello} m" if dislivello is not None else None,
                     f"{tempo} min" if tempo is not None else None,
                 )
                 if part

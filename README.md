@@ -13,18 +13,40 @@ schede dei bivacchi, statistiche e un'area di gestione protetta da password.
   partecipante), filtri nella sidebar,
   provider cartografici selezionabili e dettagli al passaggio del mouse.
   Le linee verso i parcheggi rappresentano solo associazioni registrate e
-  mostrano distanza e tempo di percorrenza memorizzati.
+  mostrano sviluppo, dislivello e tempo di percorrenza memorizzati. Con
+  l'interruttore «Sentieri dalle tracce GPX» al posto della linea in linea
+  d'aria si disegna il sentiero vero, ricavato dalla traccia GPX salvata.
 - **Explorer bivacchi**: ricerca e scheda con descrizione, coordinate, posti
-  letto, accessori e parcheggi associati.
+  letto, accessori e parcheggi associati; per ogni sentiero mostra sviluppo,
+  dislivello, tempo, la traccia sulla mappa e il file GPX da scaricare.
 - **Dati**: KPI, grafici, tabelle esportabili in CSV e statistiche descrittive
-  di distanze e tempi (minimo, massimo, media e mediana), con boxplot.
+  di sviluppi, dislivelli e tempi (minimo, massimo, media e mediana), con
+  boxplot.
 - **Inserisci / Modifica**: gestione protetta di bivacchi, parcheggi,
   accessori, sopralluoghi (data, bivacco, partecipanti, note) e relativi
-  collegamenti.
+  collegamenti, con sviluppo, dislivello e traccia GPX incollabile.
 - Tema ispirato a boschi e montagne e logo vettoriale.
 
 L'interfaccia chiama “accessori” i dati conservati nella tabella Supabase
 `oggetti`; il nome tecnico dello schema non è stato modificato.
+
+## Sentieri e tracce GPX
+
+Ogni collegamento bivacco-parcheggio ha lo sviluppo in km, il dislivello
+positivo cumulato in metri e, se c'è, il testo della traccia GPX del sentiero
+(colonna `traccia_gpx` di `bivacco_parcheggio`). L'app legge la traccia con
+`db/gpx.py`: i punti servono alla mappa, lo sviluppo e il dislivello si
+possono ricalcolare dalla traccia.
+
+Per caricare le tracce già pronte, dopo aver applicato la migrazione `0006`:
+
+```bash
+python scripts/backfill_tracce.py --tsv links.tsv --gpx-dir gpx --dsn "$DATABASE_URL" --apply
+```
+
+`links.tsv` ha tre colonne: `bivacco_id`, `parcheggio_id`, `file` (nome del
+GPX dentro `--gpx-dir`). Senza `--apply` lo script fa solo la prova e mostra
+il confronto tra lo sviluppo salvato e quello letto dalla traccia.
 
 ## Requisiti
 

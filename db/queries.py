@@ -12,6 +12,7 @@ from typing import Any, Iterable
 
 import streamlit as st
 
+from db import gpx
 from db.supabase_client import get_client
 
 TABLE_BIVACCHI = "bivacchi"
@@ -107,13 +108,78 @@ def fetch_parcheggi() -> list[dict[str, Any]]:
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)
 def fetch_links() -> list[dict[str, Any]]:
-    """Restituisce i collegamenti bivacco ↔ parcheggio."""
-    return _run(
-        get_client().table(TABLE_LINKS).select(
-            "bivacco_id, parcheggio_id, distanza_km, tempo_percorrenza_min"
-        ),
-        "Lettura collegamenti fallita",
+    """Restituisce i collegamenti bivacco ↔ parcheggio.
+
+    La traccia GPX non è compresa: pesa decine di kB per riga e serve solo
+    alla mappa dei sentieri e alla scheda (vedi :func:`fetch_tracce`).
+    """
+    colonne = (
+        "bivacco_id, parcheggio_id, sviluppo_km, dislivello_m, "
+        "tempo_percorrenza_min"
     )
+    try:
+        return _run(
+            get_client().table(TABLE_LINKS).select(colonne),
+            "Lettura collegamenti fallita",
+        )
+    except DatabaseError:
+        # Ponte per la migrazione 0006: finché il database ha ancora
+        # distanza_km si legge quella, così l'app non si rompe nell'intervallo
+        # tra il deploy del codice e l'applicazione della migrazione.
+        righe = _run(
+            get_client().table(TABLE_LINKS).select(
+                "bivacco_id, parcheggio_id, distanza_km, tempo_percorrenza_min"
+            ),
+            "Lettura collegamenti fallita",
+        )
+        for riga in righe:
+            riga["sviluppo_km"] = riga.pop("distanza_km", None)
+            riga.setdefault("dislivello_m", None)
+        return righe
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def fetch_tracce() -> dict[tuple[int, int], str]:
+    """Tracce GPX dei collegamenti: ``{(bivacco_id, parcheggio_id): testo}``.
+
+    Si leggono solo quando servono (mappa dei sentieri, scheda del bivacco):
+    il testo di una traccia pesa qualche decina di kB, quindi resta fuori da
+    :func:`fetch_links`, che gira a ogni ricarica delle pagine.
+    """
+    righe = _run(
+        get_client().table(TABLE_LINKS).select(
+            "bivacco_id, parcheggio_id, traccia_gpx"
+        ),
+        "Lettura tracce GPX fallita",
+    )
+    return {
+        (int(riga["bivacco_id"]), int(riga["parcheggio_id"])): riga["traccia_gpx"]
+        for riga in righe
+        if riga.get("traccia_gpx")
+    }
+
+
+def fetch_tracce_bivacco(bivacco_id: int) -> dict[int, str]:
+    """Tracce GPX dei parcheggi collegati a un bivacco: ``{parcheggio_id: testo}``."""
+    return {
+        parcheggio_id: testo
+        for (bivacco, parcheggio_id), testo in fetch_tracce().items()
+        if bivacco == int(bivacco_id)
+    }
+
+
+def fetch_traccia(bivacco_id: int, parcheggio_id: int) -> str | None:
+    """Testo della traccia GPX di un collegamento, o ``None`` se non c'e'."""
+    righe = _run(
+        get_client()
+        .table(TABLE_LINKS)
+        .select("traccia_gpx")
+        .eq("bivacco_id", int(bivacco_id))
+        .eq("parcheggio_id", int(parcheggio_id))
+        .limit(1),
+        "Lettura traccia GPX fallita",
+    )
+    return righe[0].get("traccia_gpx") if righe else None
 
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)
@@ -164,7 +230,8 @@ def bivacco_parcheggi(bivacco_id: int) -> list[dict[str, Any]]:
         result.append(
             {
                 **parcheggio,
-                "distanza_km": link.get("distanza_km"),
+                "sviluppo_km": link.get("sviluppo_km"),
+                "dislivello_m": link.get("dislivello_m"),
                 "tempo_percorrenza_min": link.get("tempo_percorrenza_min"),
             }
         )
@@ -189,7 +256,8 @@ def parcheggio_bivacchi(parcheggio_id: int) -> list[dict[str, Any]]:
         result.append(
             {
                 **bivacco,
-                "distanza_km": link.get("distanza_km"),
+                "sviluppo_km": link.get("sviluppo_km"),
+                "dislivello_m": link.get("dislivello_m"),
                 "tempo_percorrenza_min": link.get("tempo_percorrenza_min"),
             }
         )
@@ -388,11 +456,22 @@ def set_bivacco_parcheggi(
     Args:
         bivacco_id: id del bivacco.
         parcheggio_ids: id dei parcheggi da collegare.
-        lags: dettagli facoltativi per parcheggio (``distanza_km`` e
-            ``tempo_percorrenza_min``).
+        lags: dettagli facoltativi per parcheggio (``sviluppo_km``,
+            ``dislivello_m``, ``tempo_percorrenza_min``, ``traccia_gpx``).
+            Una chiave assente lascia il valore che c'era: la traccia non si
+            perde quando si salva la scheda senza ritoccarla. ``traccia_gpx``
+            vuota cancella la traccia; se manca il dislivello viene ricavato
+            dalla traccia.
     """
     ids = sorted({int(pid) for pid in parcheggio_ids})
     lags = lags or {}
+
+    esistenti = {
+        int(link["parcheggio_id"]): link
+        for link in fetch_links()
+        if int(link["bivacco_id"]) == int(bivacco_id)
+    }
+    tracce_esistenti = fetch_tracce_bivacco(bivacco_id)
 
     _delete(TABLE_LINKS, "bivacco_id", bivacco_id, "Eliminazione collegamenti fallita")
 
@@ -402,15 +481,43 @@ def set_bivacco_parcheggi(
 
     rows: list[dict[str, Any]] = []
     for pid in ids:
-        detail = lags.get(pid, {})
+        detail = lags.get(pid) or {}
+        attuale = esistenti.get(pid, {})
+
+        traccia = tracce_esistenti.get(pid)
+        if "traccia_gpx" in detail:
+            traccia = _clean_str(detail.get("traccia_gpx"))
+
+        if "dislivello_m" in detail:
+            dislivello = _clean_int(
+                detail.get("dislivello_m"), "Dislivello (m)", minimum=0
+            )
+        else:
+            dislivello = attuale.get("dislivello_m")
+            if dislivello is None and traccia:
+                try:
+                    dislivello = gpx.leggi_traccia(traccia)["dislivello_m"]
+                except gpx.TracciaError:
+                    dislivello = None
+
         rows.append(
             {
                 "bivacco_id": bivacco_id,
                 "parcheggio_id": pid,
-                "distanza_km": _clean_float(detail.get("distanza_km"), "Distanza km"),
-                "tempo_percorrenza_min": _clean_int(
-                    detail.get("tempo_percorrenza_min"), "Tempo (min)", minimum=0
+                "sviluppo_km": (
+                    _clean_float(detail.get("sviluppo_km"), "Sviluppo (km)")
+                    if "sviluppo_km" in detail
+                    else attuale.get("sviluppo_km")
                 ),
+                "dislivello_m": dislivello,
+                "tempo_percorrenza_min": (
+                    _clean_int(
+                        detail.get("tempo_percorrenza_min"), "Tempo (min)", minimum=0
+                    )
+                    if "tempo_percorrenza_min" in detail
+                    else attuale.get("tempo_percorrenza_min")
+                ),
+                "traccia_gpx": traccia,
             }
         )
 
