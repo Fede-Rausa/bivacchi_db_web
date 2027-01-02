@@ -18,6 +18,7 @@ bootstrap()
 # Import pesanti solo dopo il bootstrap: il CSS che nasconde l'app deve essere
 # il primo frammento che il browser riceve, altrimenti l'interfaccia si vede
 # disegnarsi sotto la tendina.
+from db import gpx  # noqa: E402
 from db import queries  # noqa: E402
 from db import sopralluoghi as sopralluoghi_db  # noqa: E402
 from db.queries import DatabaseError  # noqa: E402
@@ -102,6 +103,7 @@ def _parcheggi_selector(bivacco_id: int | None) -> None:
     current_links = {
         pid: link for pid, link in links.items() if link["bivacco_id"] == bivacco_id
     }
+    tracce = queries.fetch_tracce_bivacco(bivacco_id) if bivacco_id is not None else {}
     options = {p["id"]: p["nome"] for p in parcheggi}
 
     selected_ids = st.multiselect(
@@ -118,14 +120,21 @@ def _parcheggi_selector(bivacco_id: int | None) -> None:
     details: dict[int, dict[str, Any]] = {}
     for pid in selected_ids:
         link = current_links.get(pid, {})
-        cols = st.columns(2)
+        cols = st.columns(3)
         details[pid] = {
-            "distanza_km": cols[0].text_input(
-                f"Distanza per {options[pid]} (km)",
-                value="" if link.get("distanza_km") is None else str(link["distanza_km"]),
+            "sviluppo_km": cols[0].text_input(
+                f"Sviluppo per {options[pid]} (km)",
+                value="" if link.get("sviluppo_km") is None else str(link["sviluppo_km"]),
                 key=f"bp_dist_{bivacco_id}_{pid}",
             ),
-            "tempo_percorrenza_min": cols[1].text_input(
+            "dislivello_m": cols[1].text_input(
+                f"Dislivello per {options[pid]} (m)",
+                value=""
+                if link.get("dislivello_m") is None
+                else str(link["dislivello_m"]),
+                key=f"bp_gain_{bivacco_id}_{pid}",
+            ),
+            "tempo_percorrenza_min": cols[2].text_input(
                 f"Tempo per {options[pid]} (min)",
                 value=""
                 if link.get("tempo_percorrenza_min") is None
@@ -133,6 +142,40 @@ def _parcheggi_selector(bivacco_id: int | None) -> None:
                 key=f"bp_time_{bivacco_id}_{pid}",
             ),
         }
+        testo_attuale = tracce.get(pid)
+        stato = (
+            f"presente ({gpx.riassunto_traccia(testo_attuale)})"
+            if testo_attuale
+            else "nessuna"
+        )
+        with st.expander(f"🥾 Traccia GPX per {options[pid]} — {stato}"):
+            if testo_attuale:
+                st.caption(
+                    "La traccia attuale resta se non tocchi niente qui sotto. "
+                    "Il dislivello si ricava dalla traccia quando il campo è vuoto."
+                )
+            nuovo = st.text_area(
+                "Incolla il contenuto del file GPX",
+                value="",
+                height=120,
+                placeholder="<gpx …>…</gpx>",
+                key=f"bp_gpx_{bivacco_id}_{pid}",
+            )
+            if nuovo.strip():
+                details[pid]["traccia_gpx"] = nuovo.strip()
+                try:
+                    dati = gpx.leggi_traccia(nuovo)
+                except gpx.TracciaError as exc:
+                    st.error(f"Traccia GPX non valida: {exc}")
+                else:
+                    st.caption(
+                        f"Letta: {dati['punti_n']} punti, "
+                        f"{dati['sviluppo_km']:.2f} km, +{dati['dislivello_m']} m."
+                    )
+            if testo_attuale and st.checkbox(
+                "Rimuovi la traccia", key=f"bp_gpx_del_{bivacco_id}_{pid}"
+            ):
+                details[pid]["traccia_gpx"] = ""
 
     if st.button("💾 Salva collegamenti", key=f"bp_save_{bivacco_id}"):
         try:

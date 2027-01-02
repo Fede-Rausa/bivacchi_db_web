@@ -41,13 +41,15 @@ class DataPageSectionTests(unittest.TestCase):
                     {
                         "bivacco_id": 1,
                         "parcheggio_id": 2,
-                        "distanza_km": 1.2,
+                        "sviluppo_km": 1.2,
+                        "dislivello_m": 200,
                         "tempo_percorrenza_min": 30,
                     },
                     {
                         "bivacco_id": 1,
                         "parcheggio_id": 3,
-                        "distanza_km": 3.8,
+                        "sviluppo_km": 3.8,
+                        "dislivello_m": 700,
                         "tempo_percorrenza_min": 90,
                     },
                 ],
@@ -87,7 +89,11 @@ class DataPageSectionTests(unittest.TestCase):
             self.assertEqual(statistics.loc[0, "Massimo"], "3.80")
             self.assertEqual(statistics.loc[0, "Media"], "2.50")
             self.assertEqual(statistics.loc[0, "Mediana"], "2.50")
-            self.assertEqual(statistics.loc[1, "Minimo"], "30.0")
-            self.assertEqual(statistics.loc[1, "Massimo"], "90.0")
-            self.assertEqual(statistics.loc[1, "Media"], "60.0")
-            self.assertEqual(statistics.loc[1, "Mediana"], "60.0")
+            self.assertEqual(statistics.loc[1, "Minimo"], "200")
+            self.assertEqual(statistics.loc[1, "Massimo"], "700")
+            self.assertEqual(statistics.loc[2, "Minimo"], "30.0")
+            self.assertEqual(statistics.loc[2, "Massimo"], "90.0")
+            self.assertEqual(statistics.loc[1, "Media"], "450")
+            self.assertEqual(statistics.loc[1, "Mediana"], "450")
+            self.assertEqual(statistics.loc[2, "Media"], "60.0")
+            self.assertEqual(statistics.loc[2, "Mediana"], "60.0")
