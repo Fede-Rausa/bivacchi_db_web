@@ -110,6 +110,9 @@ def _parcheggi_selector(bivacco_id: int | None) -> None:
         default=[pid for pid in current_links if pid in options],
         format_func=lambda pid: options[pid],
         key=f"bp_select_{bivacco_id}",
+        # Nessun "Select all": un clic solo collegherebbe tutti i parcheggi al
+        # bivacco. La selezione multipla normale resta, si scelgono a uno a uno.
+        select_all=False,
     )
 
     details: dict[int, dict[str, Any]] = {}
