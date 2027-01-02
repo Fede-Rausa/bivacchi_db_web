@@ -7,7 +7,7 @@ e ``build_traccia_map`` per la singola scheda.
 from __future__ import annotations
 
 from html import escape
-from math import isfinite
+from math import cos, isfinite, log2, radians
 from typing import Any
 
 import folium
@@ -433,6 +433,31 @@ def build_map(
     return m
 
 
+def _inquadra(
+    punti: list[list[float]],
+    larghezza_px: int = 760,
+    altezza_px: int = 320,
+) -> tuple[list[float], int]:
+    """Centro e zoom che tengono tutta la traccia dentro la mappa.
+
+    Lo zoom si calcola dalla proiezione di Mercatore invece di usare
+    ``fit_bounds``: ``fit_bounds`` dipende dalla dimensione del riquadro al
+    momento in cui gira lo script, e in una pagina che sta ancora caricando
+    quella dimensione può essere zero, lasciando la mappa al mondo intero.
+    """
+    lats = [p[0] for p in punti]
+    lons = [p[1] for p in punti]
+    centro = [(min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2]
+    lat_span = max(max(lats) - min(lats), 1e-6)
+    lon_span = max(max(lons) - min(lons), 1e-6)
+    zoom_lon = log2(360 * larghezza_px / (256 * lon_span))
+    zoom_lat = log2(
+        360 * altezza_px * cos(radians(centro[0])) / (256 * lat_span)
+    )
+    zoom = int(min(zoom_lon, zoom_lat))
+    return centro, max(1, min(17, zoom))
+
+
 def build_traccia_map(
     bivacco: dict[str, Any],
     parcheggio: dict[str, Any],
@@ -449,10 +474,10 @@ def build_traccia_map(
     except gpx.TracciaError:
         return None
     punti = dati["punti"]
+    centro, zoom = _inquadra(punti)
     m = folium.Map(
-        location=[(bivacco["lat"] + parcheggio["lat"]) / 2,
-                  (bivacco["lon"] + parcheggio["lon"]) / 2],
-        zoom_start=14,
+        location=centro,
+        zoom_start=zoom,
         tiles=None,
         control_scale=True,
     )
@@ -477,12 +502,6 @@ def build_traccia_map(
         tooltip=f"Arrivo: {bivacco['nome']}",
         icon=folium.Icon(color="green", icon="home", prefix="fa"),
     ).add_to(m)
-    m.fit_bounds(
-        [
-            [min(p[0] for p in punti), min(p[1] for p in punti)],
-            [max(p[0] for p in punti), max(p[1] for p in punti)],
-        ]
-    )
     return m
 
 
