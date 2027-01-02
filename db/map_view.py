@@ -1,4 +1,8 @@
-"""Componenti condivisi: mappa e pannelli di dettaglio."""
+"""Componenti condivisi: mappa e pannelli di dettaglio.
+
+Le tracce GPX dei sentieri si disegnano qui: ``build_map`` con ``tracce``
+e ``build_traccia_map`` per la singola scheda.
+"""
 
 from __future__ import annotations
 
